@@ -21,7 +21,7 @@ import fastapi.middleware.cors
 @contextlib.asynccontextmanager
 async def lifespan(app: fastapi.FastAPI) -> typing.AsyncGenerator[None, None]:
     print("⚡ [FastAPI] Booting up background workers...", flush=True)
-    run_scraper_task: Task[typing.NoReturn] = asyncio.create_task(
+    run_scraper_task: asyncio.Task[typing.NoReturn] = asyncio.create_task(
         runners.run_scraper())
 
     yield
