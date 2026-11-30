@@ -1,0 +1,27 @@
+from fastapi import APIRouter
+from fastapi_injector import Injected
+from fastapi_utils.cbv import cbv
+from models.dto.base import APIBaseResponseDTO
+from services.common import SpotService
+from models.dto.base import success, error
+from models.dto import SpotAvgUsageRequestDTOV1
+from models.dto import SpotAvgUsageResponseDTOV1
+from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
+from models.dto import SpotAvgUsageGeoRangeRequestDTOV1
+
+spot_router = APIRouter()
+
+
+@cbv(spot_router)
+class SpotController:
+
+    spot_service: SpotService = Injected(
+        SpotService)
+
+    @spot_router.post("/spot/ev-boy/avg", response_model=APIBaseResponseDTO[SpotAvgUsageResponseDTOV1])
+    async def find_avg_usage_in_ev_boy(self,request_dto:SpotAvgUsageRequestDTOV1) -> APIBaseResponseDTO[SpotAvgUsageResponseDTOV1]:
+        return success(await self.spot_service.find_avg_usage_in_ev_boy(request_dto=request_dto))
+
+    @spot_router.post("/spot/ev-boy/avg/geo-range", response_model=APIBaseResponseDTO[SpotAvgUsagesGeoRangeResponseDTOV1])
+    async def find_avg_usage_in_ev_boy_by_geo_range(self,request_dto:SpotAvgUsageGeoRangeRequestDTOV1) -> APIBaseResponseDTO[SpotAvgUsagesGeoRangeResponseDTOV1]:
+        return success(await self.spot_service.find_avg_usage_in_ev_boy_by_geo_range(request_dto=request_dto))

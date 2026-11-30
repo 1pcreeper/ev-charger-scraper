@@ -1,0 +1,121 @@
+from injector import inject
+from repositories.ev_boy_repositories import *
+from models.dto import PowerSpotCreateRequestDTO, PowerSpotCreateResponseDTO
+from typing import List
+from datetime import datetime, timedelta
+from services.data import EVBoySearchDataService
+from models.entities import EvBoySearch, EvBoySearchSpotSnapshot
+from services.data import EVBoyCollectDataService, EVBoyChargerFilteringOption
+from models.bo.evboy import EVBoySpotBOS1, EVBoySearchBOS1
+from models.modifiers import NaiveDateTime
+from utils.formatter import get_response_datetime_str
+from models.dto import SpotAvgUsageRequestDTOV1
+from models.dto import SpotAvgUsageResponseDTOV1
+from models.dto import SpotAvgUsageGeoRangeRequestDTOV1
+from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
+from models.dto.objects import SpotAvgUsageDTOV1
+from enum import Enum
+import datetime
+from datetime import timedelta
+from datetime import datetime, date
+import types
+import math
+from utils.formatter import datetime_to_ymd_string, get_geom_str
+
+class SpotService():
+    @inject
+    def __init__(self,
+                 ev_boy_area_repository: EvBoyAreaRepository,
+                 ev_boy_service_provider_repository: EvBoyServiceProviderRepository,
+                 ev_boy_spot_repository: EvBoySpotRepository,
+                 ev_boy_charger_repository: EvBoyChargerRepository,
+                 ev_boy_search_repository: EvBoySearchRepository,
+                 ev_boy_search_shot_snapshot_repository: EvBoySearchSpotSnapshotRepository,
+                 ev_boy_search_charger_snapshot_repository: EvBoySearchChargerSnapshotRepository,
+                 ev_boy_search_data_service: EVBoySearchDataService,
+                 ev_boy_collect_data_service: EVBoyCollectDataService
+                 ):
+        self._ev_boy_area_repository = ev_boy_area_repository
+        self._ev_boy_service_provider_repository = ev_boy_service_provider_repository
+        self._ev_boy_spot_repository = ev_boy_spot_repository
+        self._ev_boy_charger_repository = ev_boy_charger_repository
+        self._ev_boy_search_repository = ev_boy_search_repository
+        self._ev_boy_search_spot_snapshot_repository = ev_boy_search_shot_snapshot_repository
+        self._ev_boy_search_charger_snapshot_repository = ev_boy_search_charger_snapshot_repository
+        self._ev_boy_search_data_service = ev_boy_search_data_service
+        self._ev_boy_collect_data_service = ev_boy_collect_data_service
+
+    async def find_avg_usage_in_ev_boy(self,request_dto:SpotAvgUsageRequestDTOV1) -> SpotAvgUsageResponseDTOV1:
+        spot: SpotAvgUsageDTOV1 = await self._find_avg_usage(
+            "ev-boy",request_dto.spot_id,request_dto.start_time,request_dto.end_time
+        )
+        return SpotAvgUsageResponseDTOV1(**{
+            "spot": spot
+        })
+
+    async def find_avg_usage_in_ev_boy_by_geo_range(self,request_dto:SpotAvgUsageGeoRangeRequestDTOV1) -> SpotAvgUsagesGeoRangeResponseDTOV1:
+        print("Begin find spots near by according to geo")
+        geom = get_geom_str(request_dto.long,request_dto.lat)
+        spots = await self._ev_boy_spot_repository.find_by_geom_range(geom,request_dto.radius_meters)
+        spot_avgs = []
+        for spot in spots:
+            spot_avgs.append(await self._find_avg_usage("ev-boy",spot.id,request_dto.start_time,request_dto.end_time))
+        
+        return SpotAvgUsagesGeoRangeResponseDTOV1(**{
+            "searchLong": request_dto.long,
+            "searchLat": request_dto.lat,
+            "spots": spot_avgs
+        })
+
+    async def _find_avg_usage(self,platform:str,spot_id:int,start_time:NaiveDateTime,end_time:NaiveDateTime) -> SpotAvgUsageDTOV1:
+        if platform == "ev-boy":
+            print("Begin find average usage of charger daily")
+            spot  = await self._ev_boy_spot_repository.find_by_id(record_id=spot_id)
+            chargers = await self._ev_boy_charger_repository.find_by_spot_id(spot_id=spot.id)
+            charger_usages = {}
+            for charger in chargers:
+                charger_snaps = await self._ev_boy_search_charger_snapshot_repository.find_by_charger(charger_id=charger.id)
+                date_usages = {}
+                for snap in charger_snaps:
+                    if snap.is_fake_available_status is True or snap.is_active is False:
+                        continue
+                    if snap.is_available is False:
+                        key = datetime_to_ymd_string(snap.search.search_at)+":"+snap.charger_type+":"+ ("NA" if snap.charging_power_kw is None else str(round(float(str(snap.charging_power_kw))))+"kw")
+                        date_usages.setdefault(key,0)
+                        date_usages[key] = date_usages.get(key,0)+1
+                charger_usages[charger.id]=date_usages
+            print("Begin to calculate average usage of charger daily")
+            date_i : datetime = start_time.date()
+            date_usage_aggregated :dict = dict()
+            while date_i <= end_time.date():
+                for charger_id,charger_usage_count in charger_usages.items():
+                    date_j = datetime_to_ymd_string(date_i)
+                    for day_with_type,usage in charger_usage_count.items():
+                        [day,ty,kw] = day_with_type.split(":")
+                        if day == date_j:
+                            date_usage_aggregated.setdefault(day_with_type,[])
+                            new_date_avg_val:list = date_usage_aggregated.get(day_with_type)
+                            new_date_avg_val.append(usage)
+                            date_usage_aggregated[day_with_type]=new_date_avg_val
+                date_i = date_i + timedelta(days=1)
+    
+            avg_usage_by_daily = dict()
+    
+            if len(date_usage_aggregated.values())!=0 :
+                avg_usage_in_days = dict()
+                for day,cha in date_usage_aggregated.items():
+                    print(day,cha)
+                    avg_usage_in_days[day] = round(sum(cha)/len(cha),2)
+                avg_usage_by_daily=avg_usage_in_days
+
+            [long,lat] = self._ev_boy_spot_repository.get_long_lat(spot=spot)
+            return SpotAvgUsageDTOV1(
+                **{
+                    "spotId": spot.id,
+                    "spotName": spot.name,
+                    "long": long,
+                    "lat": lat,
+                    "avgUsageByDaily": avg_usage_by_daily
+                }
+            )
+            
