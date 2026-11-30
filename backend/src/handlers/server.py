@@ -15,12 +15,14 @@ import runners.run_scraper
 from config.error import BadRequestException as BadRequestException, BrowserProcessingException as BrowserProcessingException, FastAPI as FastAPI, FetchDataException as FetchDataException, JSONResponse as JSONResponse, MappingDataException as MappingDataException, ProcessingDataException as ProcessingDataException, Request as Request, error as error, handle_bad_request_exception as handle_bad_request_exception, handle_browser_processing_exception as handle_browser_processing_exception, handle_fetch_data_exception as handle_fetch_data_exception, handle_mapping_data_exception as handle_mapping_data_exception, handle_processing_data_exception as handle_processing_data_exception
 import repositories.base
 from models.exceptions import BadRequestException as BadRequestException, BrowserProcessingException as BrowserProcessingException, FetchDataException as FetchDataException, MappingDataException as MappingDataException, ProcessingDataException as ProcessingDataException
+import fastapi.middleware.cors
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: fastapi.FastAPI) -> typing.AsyncGenerator[None, None]:
     print("⚡ [FastAPI] Booting up background workers...", flush=True)
-    run_scraper_task = asyncio.create_task(runners.run_scraper())
+    run_scraper_task: Task[typing.NoReturn] = asyncio.create_task(
+        runners.run_scraper())
 
     yield
 
@@ -37,6 +39,14 @@ app = fastapi.FastAPI(title="EV Charger Backend", lifespan=lifespan)
 options = fastapi_injector.RequestScopeOptions(enable_cleanup=True)
 injector = injector_.Injector([contexts.AppModule.AppModule()])
 fastapi_injector.attach_injector(app, injector, options=options)
+
+app.add_middleware(
+    fastapi.middleware.cors.CORSMiddleware,
+    allow_origins=config.env.BACKEND_SERVER_CORS_ORIGINS.split(","),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.add_exception_handler(FetchDataException, handle_fetch_data_exception)
 app.add_exception_handler(BrowserProcessingException,
