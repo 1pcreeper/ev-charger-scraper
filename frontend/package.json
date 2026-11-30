@@ -1,14 +1,4 @@
 {
-  "name": "frontend",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
-  },
   "dependencies": {
     "@deck.gl/geo-layers": "^9.4.2",
     "@deck.gl/layers": "^9.4.2",
@@ -38,5 +28,16 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
-  }
+  },
+  "name": "frontend",
+  "private": true,
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "dev": "vite",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "start": "vite --port 5173 --host"
+  },
+  "type": "module",
+  "version": "0.0.0"
 }
