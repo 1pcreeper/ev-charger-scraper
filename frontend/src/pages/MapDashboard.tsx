@@ -176,7 +176,13 @@ export default function MapDashboard() {
         pickedCoords={pickedCoords}
       />
 
-      <SpotDetailPanel spot={selectedSpot} onClose={() => setSelectedSpot(null)} />
+      <SpotDetailPanel 
+        spot={selectedSpot} 
+        onClose={() => setSelectedSpot(null)} 
+        selectedTime={selectedTime}
+        startTime={new Date(startTime).toISOString()}
+        endTime={new Date(endTime).toISOString()}
+      />
 
       <DashboardModal 
         isOpen={isDashboardOpen} 

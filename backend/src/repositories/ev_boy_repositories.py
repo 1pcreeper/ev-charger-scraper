@@ -191,3 +191,18 @@ class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
         stmt = select(self.model).where(self.model.id == record_id)
         result = await self.session.execute(stmt)
         return result.scalars().first()
+    async def find_by_geom_range_multi(self, zones: list, radius_meters: float) -> list:
+        # Expects a list of dicts: {"lat": float, "long": float, "zone_id": str, "zone_name": str}
+        # To avoid massive unions, we will loop in python or use a compiled statement
+        # For simplicity and DB safety, we do it via separate queries and merge in service.
+        results = []
+        for z in zones:
+            geom_str = f"POINT({z['long']} {z['lat']})"
+            target_point = cast(func.ST_GeomFromText(geom_str, 4326), Geography)
+            model_point = cast(self.model.geom, Geography)
+            stmt = select(self.model).where(func.ST_DWithin(model_point, target_point, radius_meters))
+            res = await self.session.execute(stmt)
+            spots = res.scalars().all()
+            for s in spots:
+                results.append({"spot": s, "linked_zone_id": z['zone_id'], "linked_zone_name": z['zone_name']})
+        return results

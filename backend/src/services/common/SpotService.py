@@ -13,7 +13,17 @@ from models.dto import SpotAvgUsageRequestDTOV1
 from models.dto import SpotAvgUsageResponseDTOV1
 from models.dto import SpotAvgUsageGeoRangeRequestDTOV1
 from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
-from models.dto.objects import SpotAvgUsageDTOV1
+import os
+import json
+from models.dto.objects import (
+    SpotAvgUsageMultiGeoRequestDTOV1,
+    SpotAvgUsagesMultiGeoResponseDTOV1,
+    SpotAvgUsageWithZoneDTOV1,
+    SpotChargerDetailResponseDTOV1,
+    SpotChargerDetailDTO,
+    ChargerHistorySnapshot,
+    SpotAvgUsageDTOV1
+)
 from enum import Enum
 import datetime
 from datetime import timedelta
@@ -199,3 +209,105 @@ class SpotService():
             task.status = SearchStatus.FAILED
             task.result_data = {"error": "Canceled by user"}
             await self._ev_boy_task_repository.session.commit()
+
+    # --- HA Multi Zone Logic ---
+    async def create_ha_zones_task(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> str:
+        from models.exceptions import BadRequestException
+        active_task = await self._ev_boy_task_repository.find_active_task()
+        if active_task:
+            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please wait.")
+
+        import uuid
+        from models.entities import EvBoyTask, SearchStatus
+        task_id = str(uuid.uuid4())
+        task = EvBoyTask(
+            id=task_id,
+            status=SearchStatus.PENDING,
+            task_type="HA_ZONES_USAGE",
+            request_params=request_dto.model_dump(mode="json", by_alias=True)
+        )
+        self._ev_boy_task_repository.session.add(task)
+        await self._ev_boy_task_repository.session.commit()
+        return task_id
+
+    async def execute_ha_zones_task(self, task_id: str, request_dto: SpotAvgUsageMultiGeoRequestDTOV1):
+        from models.entities import SearchStatus
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if not task: return
+        
+        task.status = SearchStatus.PROCESSING
+        await self._ev_boy_task_repository.session.commit()
+
+        try:
+            zones_data = [{"lat": z.lat, "long": z.long, "zone_id": z.id, "zone_name": z.id} for z in request_dto.zones]
+            spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
+            
+            # Deduplicate spots (a spot might be within range of two different HA zones)
+            unique_spots_map = {}
+            for item in spot_zone_mappings:
+                spot = item["spot"]
+                if spot.id not in unique_spots_map:
+                    unique_spots_map[spot.id] = item
+
+            spot_avgs = []
+            for spot_id, item in unique_spots_map.items():
+                spot = item["spot"]
+                avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
+                spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
+                    "spotId": spot.id,
+                    "spotName": spot.name,
+                    "long": avg_usage_dto.long,
+                    "lat": avg_usage_dto.lat,
+                    "avgUsageByDaily": avg_usage_dto.avg_usage_by_daily,
+                    "linkedZoneId": item["linked_zone_id"],
+                    "linkedZoneName": item["linked_zone_name"]
+                }))
+            
+            result_dto = SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
+            task.result_data = result_dto.model_dump(by_alias=True)
+            task.status = SearchStatus.READY
+            await self._ev_boy_task_repository.session.commit()
+        except Exception as e:
+            print(f"HA Zones Task {task_id} failed: {e}")
+            task.status = SearchStatus.FAILED
+            await self._ev_boy_task_repository.session.commit()
+
+    # --- Spot Detail Drilldown Logic ---
+    async def get_spot_charger_details(self, request_dto: SpotAvgUsageRequestDTOV1) -> SpotChargerDetailResponseDTOV1:
+        spot = await self._ev_boy_spot_repository.find_by_id(request_dto.spot_id)
+        chargers = await self._ev_boy_charger_repository.find_by_spot_id(spot.id)
+        
+        charger_dtos = []
+        for c in chargers:
+            snaps = await self._ev_boy_search_charger_snapshot_repository.find_by_charger(c.id)
+            
+            # Filter snaps by time bounds
+            valid_snaps = [s for s in snaps if not s.is_fake_available_status and request_dto.start_time <= s.search.search_at <= request_dto.end_time]
+            # Sort chronologically
+            valid_snaps.sort(key=lambda s: s.search.search_at)
+            
+            history = []
+            latest_kw = 0
+            latest_type = "Unknown"
+            
+            for s in valid_snaps:
+                history.append(ChargerHistorySnapshot(
+                    time=s.search.search_at.isoformat(),
+                    isAvailable=s.is_available,
+                    chargingStatus=s.actual_charging_status
+                ))
+                if s.charging_power_kw: latest_kw = float(s.charging_power_kw)
+                if s.charger_type: latest_type = s.charger_type
+                
+            charger_dtos.append(SpotChargerDetailDTO(
+                chargerId=c.id,
+                webId=c.web_id,
+                powerKw=latest_kw,
+                chargerType=latest_type,
+                history=history
+            ))
+            
+        return SpotChargerDetailResponseDTOV1(
+            spotId=spot.id,
+            chargers=charger_dtos
+        )

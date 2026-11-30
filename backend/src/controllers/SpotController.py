@@ -4,10 +4,14 @@ from fastapi_utils.cbv import cbv
 from models.dto.base import APIBaseResponseDTO
 from services.common import SpotService
 from models.dto.base import success, error
-from models.dto import SpotAvgUsageRequestDTOV1
-from models.dto import SpotAvgUsageResponseDTOV1
-from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
-from models.dto import SpotAvgUsageGeoRangeRequestDTOV1
+from models.dto import (
+    SpotAvgUsageRequestDTOV1,
+    SpotAvgUsageResponseDTOV1,
+    SpotAvgUsagesGeoRangeResponseDTOV1,
+    SpotAvgUsageGeoRangeRequestDTOV1,
+    SpotAvgUsageMultiGeoRequestDTOV1,
+    SpotChargerDetailResponseDTOV1
+)
 
 spot_router = APIRouter()
 
@@ -44,3 +48,13 @@ class SpotController:
     async def cancel_task(self, task_id: str) -> APIBaseResponseDTO[str]:
         await self.spot_service.cancel_task(task_id)
         return success("Task Canceled")
+
+    @spot_router.post("/spot/ev-boy/ha-zones/async", response_model=APIBaseResponseDTO[dict])
+    async def find_ha_zones_async(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:
+        task_id = await self.spot_service.create_ha_zones_task(request_dto=request_dto)
+        background_tasks.add_task(self.spot_service.execute_ha_zones_task, task_id, request_dto)
+        return success({"taskId": task_id, "status": "PENDING"})
+
+    @spot_router.post("/spot/ev-boy/spot-detail", response_model=APIBaseResponseDTO[SpotChargerDetailResponseDTOV1])
+    async def get_spot_charger_details(self, request_dto: SpotAvgUsageRequestDTOV1) -> APIBaseResponseDTO[SpotChargerDetailResponseDTOV1]:
+        return success(await self.spot_service.get_spot_charger_details(request_dto=request_dto))
