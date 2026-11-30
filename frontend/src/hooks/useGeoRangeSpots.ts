@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
-import { apiClient } from '../api/client';
+import { useCallback, useState } from 'react';
 import type { APIBaseResponse } from '../api/client';
-import type { SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesGeoRangeResponseDTOV1, SpotAvgUsageDTOV1 } from '../types/api';
+import { apiClient } from '../api/client';
+import type { SpotAvgUsageDTOV1, SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesGeoRangeResponseDTOV1 } from '../types/api';
 
 export function useGeoRangeSpots() {
   const [loading, setLoading] = useState(false);
@@ -13,10 +13,10 @@ export function useGeoRangeSpots() {
     setError(null);
     try {
       const response = await apiClient.post<APIBaseResponse<SpotAvgUsagesGeoRangeResponseDTOV1>>(
-        '/spot/ev-boy/geo-range', 
+        '/spot/ev-boy/avg/geo-range',
         requestData
       );
-      
+
       if (response.data.success) {
         const spots = response.data.data.spots || [];
         setData(spots);
