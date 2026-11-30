@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import Heatmap3D from '../components/map/Heatmap3D';
 import SpotDetailPanel from '../components/ui/SpotDetailPanel';
 import DashboardModal from '../components/ui/DashboardModal';
@@ -11,7 +11,7 @@ import { saveHistory } from '../utils/db';
 import { HA_ZONES, getDistance } from '../config/haZones';
 
 export default function MapDashboard() {
-  const { data, setData, loading, error, setError, fetchSpots } = useGeoRangeSpots();
+  const { data, setData, loading, error, setError, fetchSpots, taskStatus } = useGeoRangeSpots();
   const { fetchSingleSpot, loading: loadingSingle, error: errorSingle, setError: setErrorSingle } = useSingleSpot();
   
   const [timeIndex, setTimeIndex] = useState(12);
@@ -73,8 +73,19 @@ export default function MapDashboard() {
     return HA_ZONES.some(zone => getDistance(spot.lat, spot.long, zone.lat, zone.long) < 500);
   });
 
-  const hours = Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`);
-  const selectedTime = hours[timeIndex];
+  // Dynamically calculate available time keys from the data
+  const availableTimes = useMemo(() => {
+    if (!data || data.length === 0) {
+      return Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`);
+    }
+    // Extract all keys from the first spot's avgUsageByDaily
+    const keys = Object.keys(data[0].avgUsageByDaily).sort();
+    return keys.length > 0 ? keys : Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`);
+  }, [data]);
+
+  // Ensure timeIndex doesn't exceed bounds when data changes
+  const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
+  const selectedTime = availableTimes[currentTimeIndex];
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-neutral-950 flex flex-col font-sans">
@@ -107,7 +118,7 @@ export default function MapDashboard() {
         <div className="flex gap-4 pointer-events-auto">
           {(loading || loadingSingle) && (
             <span className="flex items-center gap-2 bg-neutral-900/80 px-4 py-2 rounded-full border border-neutral-700 text-ev-green text-sm font-medium shadow-lg backdrop-blur animate-pulse">
-              <Activity size={16} /> Syncing...
+              <Activity size={16} /> {taskStatus || 'Syncing...'}
             </span>
           )}
         </div>
@@ -193,10 +204,15 @@ export default function MapDashboard() {
           <span className="text-2xl font-bold text-ev-green tracking-tight">{selectedTime}</span>
         </div>
         <input 
-          type="range" min={0} max={23} value={timeIndex} 
+          type="range" min={0} max={availableTimes.length - 1} value={currentTimeIndex} 
           onChange={(e) => setTimeIndex(Number(e.target.value))}
           className="w-full h-1.5 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-ev-green outline-none"
         />
+        <div className="flex justify-between mt-2 text-[10px] font-bold text-neutral-500 tracking-widest">
+          <span>{availableTimes[0]}</span>
+          <span>{availableTimes[Math.floor(availableTimes.length / 2)]}</span>
+          <span>{availableTimes[availableTimes.length - 1]}</span>
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ from services.process import EVBoyWebProcessService
 from services.data import EVBoySearchDataService
 from services.common import ScraperService
 from services.common import PowerService
-from repositories.ev_boy_repositories import EvBoyAreaRepository, EvBoyServiceProviderRepository, EvBoySpotRepository, EvBoyChargerRepository, EvBoySearchRepository, EvBoySearchSpotSnapshotRepository, EvBoySearchChargerSnapshotRepository
+from repositories.ev_boy_repositories import EvBoyAreaRepository, EvBoyServiceProviderRepository, EvBoySpotRepository, EvBoyChargerRepository, EvBoySearchRepository, EvBoySearchSpotSnapshotRepository, EvBoySearchChargerSnapshotRepository, EvBoyTaskRepository
 
 
 class AppModule(Module):
@@ -17,6 +17,7 @@ class AppModule(Module):
         binder.bind(EvBoySearchRepository, scope=singleton)
         binder.bind(EvBoySearchSpotSnapshotRepository, scope=singleton)
         binder.bind(EvBoySearchChargerSnapshotRepository, scope=singleton)
+        binder.bind(EvBoyTaskRepository, scope=singleton)
         binder.bind(EVBoyScraperService, scope=singleton)
         binder.bind(EVBoyWebProcessService, scope=singleton)
         binder.bind(EVBoySearchDataService, scope=singleton)

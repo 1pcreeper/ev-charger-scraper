@@ -16,7 +16,8 @@ from models.entities import (
     EvBoyCharger,
     EvBoySearch,
     EvBoySearchSpotSnapshot,
-    EvBoySearchChargerSnapshot
+    EvBoySearchChargerSnapshot,
+    EvBoyTask
 )
 from models.entities import SearchStatus
 
@@ -170,3 +171,12 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
             )
             result = await self.session.execute(stmt)
             return result.scalars().all()
+
+class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
+    def __init__(self):
+        super().__init__(EvBoyTask)
+
+    async def find_by_id(self, record_id: Any) -> Optional[EvBoyTask]:
+        stmt = select(self.model).where(self.model.id == record_id)
+        result = await self.session.execute(stmt)
+        return result.scalars().first()

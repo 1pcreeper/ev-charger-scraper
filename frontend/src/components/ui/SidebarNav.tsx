@@ -19,6 +19,13 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
   
   // Geom Form State
   const [radius, setRadius] = useState(5000);
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  const today = new Date();
+  
+  // Format for HTML datetime-local: YYYY-MM-DDThh:mm
+  const formatForInput = (d: Date) => d.toISOString().slice(0, 16);
+  const [startTime, setStartTime] = useState(formatForInput(yesterday));
+  const [endTime, setEndTime] = useState(formatForInput(today));
   
   // Single Spot State
   const [spotIdStr, setSpotIdStr] = useState('');
@@ -32,16 +39,12 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
       alert("Please select a coordinate on the map first (Click 'Drop Pin')");
       return;
     }
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const today = new Date();
-
     onGeoFetch({
       long: pickedCoords.long,
       lat: pickedCoords.lat,
       radiusMeters: radius,
-      startTime: yesterday.toISOString(),
-      endTime: today.toISOString()
+      startTime: new Date(startTime).toISOString(),
+      endTime: new Date(endTime).toISOString()
     }, isHA);
   };
 
@@ -111,13 +114,30 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
                 </button>
               </div>
 
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <label className="text-xs text-neutral-400 block mb-1">Start Time</label>
+                  <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-700 text-white p-1.5 rounded text-xs" />
+                </div>
+                <div className="flex-1">
+                  <label className="text-xs text-neutral-400 block mb-1">End Time</label>
+                  <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-700 text-white p-1.5 rounded text-xs" />
+                </div>
+              </div>
+
               <div>
-                <label className="text-xs text-neutral-400 flex justify-between">
-                  <span>Radius Range</span>
-                  <span className="text-white">{(radius/1000).toFixed(1)} km</span>
+                <label className="text-xs text-neutral-400 flex justify-between mb-1">
+                  <span>Radius Range (Meters)</span>
+                  <input 
+                    type="number" 
+                    value={radius} 
+                    onChange={e => setRadius(Number(e.target.value))}
+                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs"
+                    min="100" max="50000"
+                  />
                 </label>
                 <input 
-                  type="range" min="1000" max="50000" step="1000"
+                  type="range" min="1000" max="50000" step="100"
                   value={radius} onChange={e => setRadius(Number(e.target.value))}
                   className="w-full accent-ev-green mt-1"
                 />
@@ -147,6 +167,25 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
                <p className="text-xs text-neutral-400">
                 Uses the picked Geo coordinates and radius to fetch spots, then cross-references against the 27 hardcoded Housing Authority zones.
               </p>
+
+              <div>
+                <label className="text-xs text-neutral-400 flex justify-between mb-1">
+                  <span>Radius Range (Meters)</span>
+                  <input 
+                    type="number" 
+                    value={radius} 
+                    onChange={e => setRadius(Number(e.target.value))}
+                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs"
+                    min="100" max="50000"
+                  />
+                </label>
+                <input 
+                  type="range" min="1000" max="50000" step="100"
+                  value={radius} onChange={e => setRadius(Number(e.target.value))}
+                  className="w-full accent-blue-500 mt-1"
+                />
+              </div>
+
               <button 
                 onClick={() => handleGeoSubmit(true)}
                 className="w-full bg-blue-500 hover:bg-blue-400 text-white font-bold py-2 rounded-lg transition shadow-[0_0_15px_rgba(59,130,246,0.3)]"

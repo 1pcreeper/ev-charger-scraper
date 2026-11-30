@@ -33,7 +33,8 @@ class SpotService():
                  ev_boy_search_shot_snapshot_repository: EvBoySearchSpotSnapshotRepository,
                  ev_boy_search_charger_snapshot_repository: EvBoySearchChargerSnapshotRepository,
                  ev_boy_search_data_service: EVBoySearchDataService,
-                 ev_boy_collect_data_service: EVBoyCollectDataService
+                 ev_boy_collect_data_service: EVBoyCollectDataService,
+                 ev_boy_task_repository: EvBoyTaskRepository
                  ):
         self._ev_boy_area_repository = ev_boy_area_repository
         self._ev_boy_service_provider_repository = ev_boy_service_provider_repository
@@ -44,6 +45,7 @@ class SpotService():
         self._ev_boy_search_charger_snapshot_repository = ev_boy_search_charger_snapshot_repository
         self._ev_boy_search_data_service = ev_boy_search_data_service
         self._ev_boy_collect_data_service = ev_boy_collect_data_service
+        self._ev_boy_task_repository = ev_boy_task_repository
 
     async def find_avg_usage_in_ev_boy(self,request_dto:SpotAvgUsageRequestDTOV1) -> SpotAvgUsageResponseDTOV1:
         spot: SpotAvgUsageDTOV1 = await self._find_avg_usage(
@@ -119,3 +121,56 @@ class SpotService():
                 }
             )
             
+    async def create_geo_range_task(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1) -> str:
+        import uuid
+        from models.entities import EvBoyTask, SearchStatus
+        task_id = str(uuid.uuid4())
+        task = EvBoyTask(
+            id=task_id,
+            status=SearchStatus.PENDING,
+            task_type="GEO_RANGE_USAGE",
+            request_params={
+                "long": request_dto.long,
+                "lat": request_dto.lat,
+                "radius_meters": request_dto.radius_meters,
+                "start_time": request_dto.start_time.isoformat(),
+                "end_time": request_dto.end_time.isoformat()
+            }
+        )
+        self._ev_boy_task_repository.session.add(task)
+        await self._ev_boy_task_repository.session.commit()
+        return task_id
+
+    async def execute_geo_range_task(self, task_id: str, request_dto: SpotAvgUsageGeoRangeRequestDTOV1):
+        from models.entities import SearchStatus
+        import asyncio
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if not task:
+            return
+        
+        task.status = SearchStatus.PROCESSING
+        await self._ev_boy_task_repository.session.commit()
+
+        try:
+            # Reusing the existing function to calculate
+            result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
+            
+            # Serialize the result DTO to dict for JSONB
+            task.result_data = result_dto.model_dump(by_alias=True)
+            task.status = SearchStatus.READY
+            await self._ev_boy_task_repository.session.commit()
+        except Exception as e:
+            print(f"Task {task_id} failed: {e}")
+            task.status = SearchStatus.FAILED
+            await self._ev_boy_task_repository.session.commit()
+
+    async def get_task_status(self, task_id: str) -> dict:
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if not task:
+            return {"status": "NOT_FOUND"}
+        
+        return {
+            "taskId": task.id,
+            "status": task.status.value,
+            "data": task.result_data if task.result_data else None
+        }

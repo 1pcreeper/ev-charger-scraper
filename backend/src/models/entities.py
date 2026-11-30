@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Enum, Numeric, func
 from sqlalchemy.orm import declarative_base, relationship
 from geoalchemy2 import Geometry
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 Base = declarative_base()
 
@@ -134,3 +134,14 @@ class EvBoySearchChargerSnapshot(AbstractAuditableEntity, Base):
     # Many-To-One relationships only
     search = relationship("EvBoySearch")
     charger = relationship("EvBoyCharger")
+
+# 8. Background Task Model
+class EvBoyTask(AbstractAuditableEntity, Base):
+    __tablename__ = 'ev_boy_tasks'
+
+    id = Column(String(36), primary_key=True)
+    status = Column(Enum(SearchStatus, name='search_status'), server_default='PENDING')
+    task_type = Column(String(50), nullable=False)
+    request_params = Column(JSONB, nullable=True)
+    result_data = Column(JSONB, nullable=True)
+
