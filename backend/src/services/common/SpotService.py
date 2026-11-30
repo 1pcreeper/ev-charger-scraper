@@ -122,6 +122,11 @@ class SpotService():
             )
             
     async def create_geo_range_task(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1) -> str:
+        from models.exceptions import BadRequestException
+        active_task = await self._ev_boy_task_repository.find_active_task()
+        if active_task:
+            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please cancel it first or wait.")
+
         import uuid
         from models.entities import EvBoyTask, SearchStatus
         task_id = str(uuid.uuid4())
@@ -174,3 +179,23 @@ class SpotService():
             "status": task.status.value,
             "data": task.result_data if task.result_data else None
         }
+
+    async def get_all_tasks(self) -> list:
+        tasks = await self._ev_boy_task_repository.find_all_tasks()
+        return [
+            {
+                "taskId": t.id,
+                "status": t.status.value,
+                "taskType": t.task_type,
+                "createdAt": t.created_at.isoformat() if t.created_at else None
+            }
+            for t in tasks
+        ]
+
+    async def cancel_task(self, task_id: str):
+        from models.entities import SearchStatus
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if task and task.status in [SearchStatus.PENDING, SearchStatus.PROCESSING]:
+            task.status = SearchStatus.FAILED
+            task.result_data = {"error": "Canceled by user"}
+            await self._ev_boy_task_repository.session.commit()

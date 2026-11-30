@@ -176,6 +176,17 @@ class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
     def __init__(self):
         super().__init__(EvBoyTask)
 
+    async def find_all_tasks(self, limit: int = 50):
+        stmt = select(self.model).order_by(self.model.created_at.desc()).limit(limit)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def find_active_task(self):
+        from models.entities import SearchStatus
+        stmt = select(self.model).where(self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING]))
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def find_by_id(self, record_id: Any) -> Optional[EvBoyTask]:
         stmt = select(self.model).where(self.model.id == record_id)
         result = await self.session.execute(stmt)

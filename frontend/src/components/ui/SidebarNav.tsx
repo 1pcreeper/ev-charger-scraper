@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { ChevronRight, Play, MapPin, Search, Hospital, Crosshair } from 'lucide-react';
 import { useScraper } from '../../hooks/useScraper';
-import type { SpotAvgUsageGeoRangeRequestDTOV1 } from '../../types/api';
 
 interface SidebarNavProps {
   isOpen: boolean;
   onClose: () => void;
-  onGeoFetch: (req: SpotAvgUsageGeoRangeRequestDTOV1, isHA: boolean) => void;
+  onGeoFetch: (radiusMeters: number, isHA: boolean) => void;
   onSingleSpotFetch: (spotId: number) => void;
   isMapPicking: boolean;
   setIsMapPicking: (val: boolean) => void;
@@ -17,15 +16,8 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
   const [activeTab, setActiveTab] = useState<string>('geom');
   const { runScraper, scraping, message: scrapMsg, error: scrapErr } = useScraper();
   
-  // Geom Form State
-  const [radius, setRadius] = useState(5000);
-  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
-  const today = new Date();
-  
-  // Format for HTML datetime-local: YYYY-MM-DDThh:mm
-  const formatForInput = (d: Date) => d.toISOString().slice(0, 16);
-  const [startTime, setStartTime] = useState(formatForInput(yesterday));
-  const [endTime, setEndTime] = useState(formatForInput(today));
+  // Geom Form State (Default 2500m)
+  const [radius, setRadius] = useState(2500);
   
   // Single Spot State
   const [spotIdStr, setSpotIdStr] = useState('');
@@ -35,17 +27,7 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
   };
 
   const handleGeoSubmit = (isHA: boolean) => {
-    if (!pickedCoords) {
-      alert("Please select a coordinate on the map first (Click 'Drop Pin')");
-      return;
-    }
-    onGeoFetch({
-      long: pickedCoords.long,
-      lat: pickedCoords.lat,
-      radiusMeters: radius,
-      startTime: new Date(startTime).toISOString(),
-      endTime: new Date(endTime).toISOString()
-    }, isHA);
+    onGeoFetch(radius, isHA);
   };
 
   const handleSingleSpotSubmit = () => {
@@ -114,17 +96,6 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
                 </button>
               </div>
 
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <label className="text-xs text-neutral-400 block mb-1">Start Time</label>
-                  <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-700 text-white p-1.5 rounded text-xs" />
-                </div>
-                <div className="flex-1">
-                  <label className="text-xs text-neutral-400 block mb-1">End Time</label>
-                  <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-700 text-white p-1.5 rounded text-xs" />
-                </div>
-              </div>
-
               <div>
                 <label className="text-xs text-neutral-400 flex justify-between mb-1">
                   <span>Radius Range (Meters)</span>
@@ -132,12 +103,12 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
                     type="number" 
                     value={radius} 
                     onChange={e => setRadius(Number(e.target.value))}
-                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs"
-                    min="100" max="50000"
+                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs focus:border-ev-green focus:outline-none"
+                    min="0" max="5000"
                   />
                 </label>
                 <input 
-                  type="range" min="1000" max="50000" step="100"
+                  type="range" min="0" max="5000" step="10"
                   value={radius} onChange={e => setRadius(Number(e.target.value))}
                   className="w-full accent-ev-green mt-1"
                 />
@@ -145,7 +116,7 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
 
               <button 
                 onClick={() => handleGeoSubmit(false)}
-                className="w-full bg-ev-green hover:bg-emerald-400 text-black font-bold py-2 rounded-lg transition"
+                className="w-full bg-ev-green hover:bg-emerald-400 text-black font-bold py-2 rounded-lg transition shadow-[0_0_15px_rgba(16,185,129,0.2)]"
               >
                 Fetch Area Spots
               </button>
@@ -175,12 +146,12 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
                     type="number" 
                     value={radius} 
                     onChange={e => setRadius(Number(e.target.value))}
-                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs"
-                    min="100" max="50000"
+                    className="w-20 bg-neutral-950 border border-neutral-700 text-white text-right px-1 rounded text-xs focus:border-blue-500 focus:outline-none"
+                    min="0" max="5000"
                   />
                 </label>
                 <input 
-                  type="range" min="1000" max="50000" step="100"
+                  type="range" min="0" max="5000" step="10"
                   value={radius} onChange={e => setRadius(Number(e.target.value))}
                   className="w-full accent-blue-500 mt-1"
                 />

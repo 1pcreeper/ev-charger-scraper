@@ -35,3 +35,12 @@ class SpotController:
     @spot_router.get("/spot/ev-boy/task/{task_id}", response_model=APIBaseResponseDTO[dict])
     async def get_task_status(self, task_id: str) -> APIBaseResponseDTO[dict]:
         return success(await self.spot_service.get_task_status(task_id))
+
+    @spot_router.get("/spot/ev-boy/tasks", response_model=APIBaseResponseDTO[list])
+    async def get_all_tasks(self) -> APIBaseResponseDTO[list]:
+        return success(await self.spot_service.get_all_tasks())
+
+    @spot_router.post("/spot/ev-boy/task/{task_id}/cancel", response_model=APIBaseResponseDTO[str])
+    async def cancel_task(self, task_id: str) -> APIBaseResponseDTO[str]:
+        await self.spot_service.cancel_task(task_id)
+        return success("Task Canceled")
