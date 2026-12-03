@@ -126,7 +126,7 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           // Normal scatterplot object:
           const usage = Math.round((object.avgUsageByDaily?.[selectedTime] || 0) * 100);
           const zoneText = object.linkedZoneName ? `\\nZone: ${object.linkedZoneName}` : '';
-          return `${object.spotName}\\nUsage: ${usage}%${zoneText}`;
+          return `[${object.spotId}] ${object.spotName}\\nUsage: ${usage}%${zoneText}`;
         }}
       >
         {MAPBOX_ACCESS_TOKEN ? (

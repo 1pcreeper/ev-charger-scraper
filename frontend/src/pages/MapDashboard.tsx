@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Heatmap3D from '../components/map/Heatmap3D';
 import SpotDetailPanel from '../components/ui/SpotDetailPanel';
 import DashboardModal from '../components/ui/DashboardModal';
@@ -13,8 +13,12 @@ import { HA_ZONES, getDistance } from '../config/haZones';
 const formatForInput = (d: Date) => d.toISOString().slice(0, 16);
 
 export default function MapDashboard() {
-  const { data, setData, loading, error, setError, fetchSpots, taskStatus } = useGeoRangeSpots();
+  const { data, setData, loading, error, setError, fetchSpots, taskStatus, checkActiveTask } = useGeoRangeSpots();
   const { fetchSingleSpot, loading: loadingSingle, error: errorSingle, setError: setErrorSingle } = useSingleSpot();
+  
+  useEffect(() => {
+    checkActiveTask();
+  }, [checkActiveTask]);
   
   const [timeIndex, setTimeIndex] = useState(12);
   const [selectedSpot, setSelectedSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
@@ -116,7 +120,7 @@ export default function MapDashboard() {
           <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="flex items-center justify-center p-3 bg-slate-900/60 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95">
             <Menu size={24} />
           </button>
-          <button onClick={() => setIsDashboardOpen(true)} className="flex items-center justify-center p-3 bg-slate-900/60 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95" title="Open Data Dashboard">
+          <button onClick={() => { setIsDashboardOpen(true); setIsSidebarOpen(false); }} className="flex items-center justify-center p-3 bg-slate-900/60 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95" title="Open Data Dashboard">
             <LayoutDashboard size={24} className="text-emerald-400" />
           </button>
           <button 

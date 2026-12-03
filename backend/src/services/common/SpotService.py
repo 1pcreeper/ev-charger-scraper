@@ -184,6 +184,16 @@ class SpotService():
             # Clean up the scoped session for this background task
             await repositories.base.SqlalchemySessionRepository.session.remove()
 
+    async def get_active_task(self) -> dict:
+        task = await self._ev_boy_task_repository.find_active_task()
+        if not task:
+            return {"taskId": None, "status": None}
+        return {
+            "taskId": task.id,
+            "status": task.status.value,
+            "taskType": task.task_type
+        }
+
     async def get_task_status(self, task_id: str) -> dict:
         task = await self._ev_boy_task_repository.find_by_id(task_id)
         if not task:
@@ -302,6 +312,8 @@ class SpotService():
                 task.status = SearchStatus.READY
                 await self._ev_boy_task_repository.session.commit()
             except Exception as e:
+                import traceback
+                traceback.print_exc()
                 print(f"HA Zones Task {task_id} failed: {e}")
                 task.status = SearchStatus.FAILED
                 await self._ev_boy_task_repository.session.commit()

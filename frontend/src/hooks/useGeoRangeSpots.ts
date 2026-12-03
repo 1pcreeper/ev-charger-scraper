@@ -9,6 +9,55 @@ export function useGeoRangeSpots() {
   const [data, setData] = useState<any[]>([]);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
+  const pollTask = useCallback(async (taskId: string, isHA: boolean) => {
+    let isDone = false;
+    let finalData: any[] = [];
+    setLoading(true);
+    setTaskStatus('Task Status: PROCESSING (Resumed)');
+    try {
+        while (!isDone) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const statusResponse = await apiClient.get<APIBaseResponse<any>>(`/spot/ev-boy/task/${taskId}`);
+          if (!statusResponse.data.success) throw new Error(statusResponse.data.message);
+          
+          const taskInfo = statusResponse.data.data;
+          setTaskStatus(`Task Status: ${taskInfo.status}`);
+          
+          if (taskInfo.status === 'READY') {
+            isDone = true;
+            finalData = taskInfo.data?.spots || [];
+          } else if (taskInfo.status === 'FAILED') {
+            throw new Error('Backend task failed.');
+          } else if (taskInfo.status === 'NOT_FOUND') {
+            throw new Error('Task was not found on the server.');
+          }
+        }
+        setData(finalData);
+        setTaskStatus(null);
+        return { success: true, data: finalData };
+    } catch(err: any) {
+        const errorMsg = err.message || 'Network error occurred';
+        setError(errorMsg);
+        setTaskStatus(null);
+        return { success: false, error: errorMsg };
+    } finally {
+        setLoading(false);
+    }
+  }, []);
+
+  const checkActiveTask = useCallback(async () => {
+    try {
+       const res = await apiClient.get<APIBaseResponse<any>>('/spot/ev-boy/tasks/active');
+       if (res.data.success && res.data.data.taskId) {
+           const task = res.data.data;
+           if (task.status === 'PENDING' || task.status === 'PROCESSING') {
+               const isHA = task.taskType === 'HA_ZONES_USAGE';
+               pollTask(task.taskId, isHA);
+           }
+       }
+    } catch(e) {}
+  }, [pollTask]);
+
   const fetchSpots = useCallback(async (requestData: SpotAvgUsageGeoRangeRequestDTOV1, isHA: boolean = false) => {
     setLoading(true);
     setError(null);
@@ -27,27 +76,7 @@ export function useGeoRangeSpots() {
         if (!submitResponse.data.success) throw new Error(submitResponse.data.message || 'Failed to submit HA task');
         
         const taskId = submitResponse.data.data.taskId;
-        let isDone = false;
-        let finalData: any[] = [];
-        while (!isDone) {
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          const statusResponse = await apiClient.get<APIBaseResponse<any>>(`/spot/ev-boy/task/${taskId}`);
-          if (!statusResponse.data.success) throw new Error(statusResponse.data.message);
-          
-          const taskInfo = statusResponse.data.data;
-          setTaskStatus(`Task Status: ${taskInfo.status}`);
-          
-          if (taskInfo.status === 'READY') {
-            isDone = true;
-            finalData = taskInfo.data?.spots || [];
-          } else if (taskInfo.status === 'FAILED') {
-            throw new Error('Backend task failed to calculate multi geo range.');
-          }
-        }
-        
-        setData(finalData);
-        setTaskStatus(null);
-        return { success: true, data: finalData };
+        return await pollTask(taskId, isHA);
       } else {
         // Normal Single Geo Range
         const submitResponse = await apiClient.post<APIBaseResponse<{taskId: string, status: string}>>(
@@ -58,34 +87,7 @@ export function useGeoRangeSpots() {
         if (!submitResponse.data.success) throw new Error(submitResponse.data.message || 'Failed to submit task');
 
         const taskId = submitResponse.data.data.taskId;
-        
-        let isDone = false;
-        let finalData: any[] = [];
-        while (!isDone) {
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          
-          const statusResponse = await apiClient.get<APIBaseResponse<{taskId: string, status: string, data: SpotAvgUsagesMultiGeoResponseDTOV1 | null}>>(
-            `/spot/ev-boy/task/${taskId}`
-          );
-          
-          if (!statusResponse.data.success) throw new Error(statusResponse.data.message || 'Failed to check task status');
-
-          const taskInfo = statusResponse.data.data;
-          setTaskStatus(`Task Status: ${taskInfo.status}`);
-          
-          if (taskInfo.status === 'READY') {
-            isDone = true;
-            finalData = taskInfo.data?.spots || [];
-          } else if (taskInfo.status === 'FAILED') {
-            throw new Error('Backend task failed to calculate geo range.');
-          } else if (taskInfo.status === 'NOT_FOUND') {
-            throw new Error('Task was not found on the server.');
-          }
-        }
-
-        setData(finalData);
-        setTaskStatus(null);
-        return { success: true, data: finalData };
+        return await pollTask(taskId, isHA);
       }
     } catch (err: any) {
       const errorMsg = err.response?.data?.message || err.message || 'Network error occurred';
@@ -97,5 +99,5 @@ export function useGeoRangeSpots() {
     }
   }, []);
 
-  return { data, setData, loading, error, setError, fetchSpots, taskStatus };
+  return { data, setData, loading, error, setError, fetchSpots, taskStatus, checkActiveTask };
 }

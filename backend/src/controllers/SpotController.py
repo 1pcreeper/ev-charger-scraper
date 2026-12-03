@@ -43,6 +43,11 @@ class SpotController:
     async def get_task_status(self, task_id: str) -> APIBaseResponseDTO[dict]:
         return success(await self.spot_service.get_task_status(task_id))
 
+    @spot_router.get("/spot/ev-boy/tasks/active", response_model=APIBaseResponseDTO[dict])
+    async def get_active_task(self) -> APIBaseResponseDTO[dict]:
+        task = await self.spot_service.get_active_task()
+        return success(task)
+
     @spot_router.get("/spot/ev-boy/tasks", response_model=APIBaseResponseDTO[list])
     async def get_all_tasks(self) -> APIBaseResponseDTO[list]:
         return success(await self.spot_service.get_all_tasks())
@@ -58,9 +63,14 @@ class SpotController:
 
     @spot_router.post("/spot/ev-boy/ha-zones/async", response_model=APIBaseResponseDTO[dict])
     async def find_ha_zones_async(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1) -> APIBaseResponseDTO[dict]:
-        task_id = await self.spot_service.create_ha_zones_task(request_dto=request_dto)
-        asyncio.create_task(self.spot_service.execute_ha_zones_task(task_id, request_dto))
-        return success({"taskId": task_id, "status": "PENDING"})
+        try:
+            task_id = await self.spot_service.create_ha_zones_task(request_dto=request_dto)
+            asyncio.create_task(self.spot_service.execute_ha_zones_task(task_id, request_dto))
+            return success({"taskId": task_id, "status": "PENDING"})
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            raise e
 
     @spot_router.post("/spot/ev-boy/spot-detail", response_model=APIBaseResponseDTO[SpotChargerDetailResponseDTOV1])
     async def get_spot_charger_details(self, request_dto: SpotAvgUsageRequestDTOV1) -> APIBaseResponseDTO[SpotChargerDetailResponseDTOV1]:
