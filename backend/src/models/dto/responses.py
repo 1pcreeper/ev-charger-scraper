@@ -1,28 +1,45 @@
-from pydantic import BaseModel, EmailStr, Field
-from datetime import datetime
-from models.modifiers import NaiveDateTime
-from typing import Dict, List
-from models.bo.evboy import EVBoySpotBOS1, EVBoySearchBOS1
-from models.dto.objects import SpotAvgUsageDTOV1
+import typing
 
 
-class PowerSpotCreateResponseDTO(BaseModel):
-    model_config = {
+import pydantic
+import models.bo.evboy
+import models.dto.objects
+
+
+class PowerSpotCreateResponseDTO(pydantic.BaseModel):
+    model_config: pydantic.ConfigDict = {
         "from_attributes": True
     }
-    timeline: List[EVBoySearchBOS1] = Field(alias="timeline")
-    search_count: int = Field(alias="searchCount")
+    timeline: typing.List[models.bo.evboy.EVBoySearchBOS1] = pydantic.Field(
+        alias="timeline")
+    search_count: int = pydantic.Field(alias="searchCount")
 
-class SpotAvgUsageResponseDTOV1(BaseModel):
-    model_config = {
+
+class SpotAvgUsageResponseDTOV1(pydantic.BaseModel):
+    model_config: pydantic.ConfigDict = {
         "from_attributes": True
     }
-    spot: SpotAvgUsageDTOV1 = Field(alias="spot")
+    spot: models.dto.objects.SpotAvgUsageDTOV1 = pydantic.Field(alias="spot")
 
-class SpotAvgUsagesGeoRangeResponseDTOV1(BaseModel):
-    model_config = {
+
+class SpotAvgUsagesGeoRangeResponseDTOV1(pydantic.BaseModel):
+    model_config: pydantic.ConfigDict = {
         "from_attributes": True
     }
-    search_long: float = Field(alias="searchLong")
-    search_lat: float =  Field(alias="searchLat")
-    spots: List[SpotAvgUsageDTOV1] = Field(alias="spots")
+    search_long: float = pydantic.Field(alias="searchLong")
+    search_lat: float = pydantic.Field(alias="searchLat")
+    spots: typing.List[models.dto.objects.SpotAvgUsageDTOV1] = pydantic.Field(
+        alias="spots")
+
+
+class SpotAvgUsagesMultiGeoResponseDTOV1(pydantic.pydantic.BaseModel):
+    model_config: pydantic.ConfigDict = {
+        "from_attributes": True
+    }
+    spots: typing.typing.List[models.dto.objects.SpotAvgUsageWithZoneDTOV1] = pydantic.pydantic.Field(
+        alias="spots")
+
+
+class SpotChargerDetailResponseDTOV1(pydantic.pydantic.BaseModel):
+    spot_id: int = pydantic.pydantic.Field(alias="spotId")
+    chargers: typing.typing.List[models.dto.objects.SpotChargerDetailDTO]

@@ -1,25 +1,48 @@
-from pydantic import BaseModel, EmailStr, Field
-from datetime import datetime
-from models.modifiers import NaiveDateTime
+import ast
+
+import pydantic
+import backend.src.models.dto.objects
+import models.modifiers
 
 
-class PowerSpotCreateRequestDTO(BaseModel):
-    title: str = Field(alias="title")
+class PowerSpotCreateRequestDTO(pydantic.BaseModel):
+    title: str = pydantic.Field(alias="title")
     # Accepts ISO 8601 strings (e.g., "2026-07-17T15:30:00Z")
-    start_time: NaiveDateTime = Field(alias="startTime")
-    end_time: NaiveDateTime = Field(alias="endTime")
-    interval_mins: int = Field(alias="intervalMins")
-    threshold_mins: int = Field(alias="thresholdMins")
-    auto_align: bool = Field(alias="autoAlign")
+    start_time: models.modifiers.NaiveDateTime = pydantic.Field(
+        alias="startTime")
+    end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+    interval_mins: int = pydantic.Field(alias="intervalMins")
+    threshold_mins: int = pydantic.Field(alias="thresholdMins")
+    auto_align: bool = pydantic.Field(alias="autoAlign")
 
-class SpotAvgUsageRequestDTOV1(BaseModel):
-    spot_id: int = Field(alias="spotId")
-    start_time: NaiveDateTime = Field(alias="startTime")
-    end_time: NaiveDateTime = Field(alias="endTime")
 
-class SpotAvgUsageGeoRangeRequestDTOV1(BaseModel):
-    long: float = Field(alias="long")
-    lat: float = Field(alias="lat")
-    radius_meters: float = Field(alias="radiusMeters")
-    start_time: NaiveDateTime = Field(alias="startTime")
-    end_time: NaiveDateTime = Field(alias="endTime")
+class SpotAvgUsageRequestDTOV1(pydantic.BaseModel):
+    spot_id: int = pydantic.Field(alias="spotId")
+    start_time: models.modifiers.NaiveDateTime = pydantic.Field(
+        alias="startTime")
+    end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+
+
+class SpotAvgUsageGeoRangeRequestDTOV1(pydantic.BaseModel):
+    long: float = pydantic.Field(alias="long")
+    lat: float = pydantic.Field(alias="lat")
+    radius_meters: float = pydantic.Field(alias="radiusMeters")
+    start_time: models.modifiers.NaiveDateTime = pydantic.Field(
+        alias="startTime")
+    end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+
+
+class SpotAvgUsageHAZonesAsyncRequestDTOV1(pydantic.BaseModel):
+    radius_meters: float = pydantic.Field(alias="radiusMeters")
+    start_time: models.modifiers.NaiveDateTime = pydantic.Field(
+        alias="startTime")
+    end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+
+
+class SpotAvgUsageMultiGeoRequestDTOV1(pydantic.BaseModel):
+    zones: ast.List[backend.src.models.dto.objects.HAZoneRequest] = pydantic.Field(
+        alias="zones")
+    radius_meters: float = pydantic.Field(alias="radiusMeters")
+    start_time: models.modifiers.NaiveDateTime = pydantic.Field(
+        alias="startTime")
+    end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
