@@ -79,18 +79,38 @@ class SpotService():
             [spot.id for spot in spots], start_time, end_time)
         usage_by_spot = {spot.id: {} for spot in spots}
         for row in usage_rows:
-            usage_by_spot[row.spot_id][row.day] = round(
-                row.unavailable_count / row.total_count, 4)
+            usage_by_spot[row.spot_id].setdefault(row.day, []).append(row)
 
         spot_avgs = []
         for spot in spots:
+            daily_usages = {}
+            for day, rows in usage_by_spot[spot.id].items():
+                charger_types = {}
+                for row in rows:
+                    charger_types[row.charger_type] = {
+                        "avgUsage": round(
+                            row.unavailable_count / row.total_count, 4),
+                        "chargingKw": round(
+                            float(row.charging_power_sum or 0) /
+                            row.search_count, 2)
+                    }
+                daily_usages[day] = {
+                    "avgUsage": round(
+                        sum(row.unavailable_count for row in rows) /
+                        sum(row.total_count for row in rows), 4),
+                    "totalChargingKw": round(sum(
+                        usage["chargingKw"] for usage in charger_types.values()
+                    ), 2),
+                    "chargerTypes": charger_types
+                }
+
             long, lat = self._ev_boy_spot_repository.get_long_lat(spot=spot)
             spot_avgs.append(SpotAvgUsageDTOV1(**{
                 "spotId": spot.id,
                 "spotName": spot.name,
                 "long": long,
                 "lat": lat,
-                "avgUsageByDaily": usage_by_spot[spot.id]
+                "avgUsageByDaily": daily_usages
             }))
         return spot_avgs
             

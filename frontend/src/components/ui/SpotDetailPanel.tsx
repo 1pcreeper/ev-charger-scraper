@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
-import { LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import type { SpotAvgUsageDTOV1, SpotChargerDetailDTO } from '../../types/api';
 import { X, Zap, RotateCw } from 'lucide-react';
 import { useSpotDetail } from '../../hooks/useSpotDetail';
+import { formatUsageDate, getDailyUsage } from '../../utils/usage';
+
+const CHARGER_TYPE_COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f87171', '#a78bfa'];
 
 interface SpotDetailPanelProps {
   spot: SpotAvgUsageDTOV1 | null;
@@ -48,6 +51,21 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
       </div>
     );
   }
+
+  const selectedDailyUsage = getDailyUsage(spot, selectedTime);
+  const chargerTypes = Array.from(new Set(
+    Object.keys(spot.avgUsageByDaily).flatMap(date =>
+      Object.keys(getDailyUsage(spot, date)?.chargerTypes ?? {})
+    )
+  )).sort();
+  const dailyChargingData = Object.keys(spot.avgUsageByDaily).sort().map(date => {
+    const dailyUsage = getDailyUsage(spot, date);
+    const row: Record<string, string | number> = { date: formatUsageDate(date) };
+    chargerTypes.forEach(type => {
+      row[type] = dailyUsage?.chargerTypes[type]?.chargingKw ?? 0;
+    });
+    return row;
+  });
 
   // --- Stage 1: Summary Calculation ---
   // Group chargers by kW
@@ -123,6 +141,68 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
         {selectedKw === null ? (
           /* STAGE 1: Summary List */
           <div className="p-6">
+            <div className="mb-8">
+              <h3 className="text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">
+                Daily Charging by Charger Type
+              </h3>
+              {selectedDailyUsage ? (
+                <>
+                  <div className="flex flex-wrap gap-4 mb-4 text-sm">
+                    <span className="text-neutral-400">
+                      {formatUsageDate(selectedTime)}:
+                      <strong className="text-white ml-2">{selectedDailyUsage.totalChargingKw.toFixed(1)} kW</strong>
+                    </span>
+                    <span className="text-neutral-400">
+                      Utilization:
+                      <strong className="text-emerald-400 ml-2">{Math.round(selectedDailyUsage.avgUsage * 100)}%</strong>
+                    </span>
+                  </div>
+                  {chargerTypes.length > 0 && (
+                    <>
+                      <div className="h-64 mb-4">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={dailyChargingData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                            <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} />
+                            <YAxis stroke="#9ca3af" fontSize={12} unit=" kW" tickLine={false} />
+                            <RechartsTooltip
+                              contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '12px' }}
+                            />
+                            <Legend />
+                            {chargerTypes.map((type, index) => (
+                              <Line
+                                key={type}
+                                type="monotone"
+                                dataKey={type}
+                                name={type}
+                                stroke={CHARGER_TYPE_COLORS[index % CHARGER_TYPE_COLORS.length]}
+                                strokeWidth={2}
+                                dot={true}
+                              />
+                            ))}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {chargerTypes.map((type, index) => {
+                          const typeUsage = selectedDailyUsage.chargerTypes[type];
+                          return (
+                            <div key={type} className="bg-slate-800/40 border border-white/10 rounded-lg p-4">
+                              <p className="font-bold" style={{ color: CHARGER_TYPE_COLORS[index % CHARGER_TYPE_COLORS.length] }}>{type}</p>
+                              <p className="text-xl font-black text-white mt-2">{(typeUsage?.chargingKw ?? 0).toFixed(1)} kW</p>
+                              <p className="text-xs text-neutral-400 mt-1">{Math.round((typeUsage?.avgUsage ?? 0) * 100)}% utilization</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="text-neutral-500 italic text-sm mb-6">No charging data for the selected day.</p>
+              )}
+            </div>
+
             <h3 className="text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">
               Hardware Status Snapshot
             </h3>

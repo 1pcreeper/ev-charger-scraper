@@ -1,9 +1,20 @@
+export interface ChargerTypeDailyUsage {
+  avgUsage: number;
+  chargingKw: number;
+}
+
+export interface DailyChargingUsage {
+  avgUsage: number;
+  totalChargingKw: number;
+  chargerTypes: Record<string, ChargerTypeDailyUsage>;
+}
+
 export interface SpotAvgUsageDTOV1 {
   spotId: number;
   spotName: string;
   long: number;
   lat: number;
-  avgUsageByDaily: Record<string, number>;
+  avgUsageByDaily: Record<string, DailyChargingUsage>;
 }
 
 export interface ChargerHistorySnapshot {

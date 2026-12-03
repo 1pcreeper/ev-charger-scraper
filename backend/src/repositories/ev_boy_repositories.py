@@ -1,7 +1,7 @@
 from typing import TypeVar, Generic, Type, Optional, List, Any, Tuple
 from sqlalchemy.orm import Session, scoped_session
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import func, cast
+from sqlalchemy import func, cast, case
 from geoalchemy2 import Geography
 from datetime import datetime
 from sqlalchemy import select
@@ -196,14 +196,25 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
             return []
 
         day = func.to_char(EvBoySearch.search_at, "YYYYMMDD")
+        charger_type = func.coalesce(
+            func.nullif(self.model.charger_type, ""), "Unknown")
+        charging_power = case(
+            (self.model.is_available == False,
+             func.coalesce(self.model.charging_power_kw, 0)),
+            else_=0
+        )
         stmt = (
             select(
                 EvBoyCharger.spot_id.label("spot_id"),
                 day.label("day"),
+                charger_type.label("charger_type"),
                 func.count(self.model.id).label("total_count"),
                 func.count(self.model.id).filter(
                     self.model.is_available == False
-                ).label("unavailable_count")
+                ).label("unavailable_count"),
+                func.count(func.distinct(self.model.search_id)).label(
+                    "search_count"),
+                func.sum(charging_power).label("charging_power_sum")
             )
             .select_from(self.model)
             .join(EvBoyCharger, self.model.charger_id == EvBoyCharger.id)
@@ -218,8 +229,8 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
                 EvBoySearch.search_at >= start_time,
                 EvBoySearch.search_at <= end_time
             )
-            .group_by(EvBoyCharger.spot_id, day)
-            .order_by(EvBoyCharger.spot_id, day)
+            .group_by(EvBoyCharger.spot_id, day, charger_type)
+            .order_by(EvBoyCharger.spot_id, day, charger_type)
         )
         result = await self.session.execute(stmt)
         return list(result.all())

@@ -2,6 +2,18 @@ import pydantic
 import typing
 
 
+class ChargerTypeDailyUsageDTOV1(pydantic.BaseModel):
+    avg_usage: float = pydantic.Field(alias="avgUsage")
+    charging_kw: float = pydantic.Field(alias="chargingKw")
+
+
+class DailyChargingUsageDTOV1(pydantic.BaseModel):
+    avg_usage: float = pydantic.Field(alias="avgUsage")
+    total_charging_kw: float = pydantic.Field(alias="totalChargingKw")
+    charger_types: dict[str, ChargerTypeDailyUsageDTOV1] = pydantic.Field(
+        alias="chargerTypes")
+
+
 class SpotAvgUsageDTOV1(pydantic.BaseModel):
     model_config: pydantic.ConfigDict = {
         "from_attributes": True
@@ -10,30 +22,15 @@ class SpotAvgUsageDTOV1(pydantic.BaseModel):
     spot_name: str = pydantic.Field(alias="spotName")
     long: float = pydantic.Field(alias="long")
     lat: float = pydantic.Field(alias="lat")
-    avg_usage_by_daily: dict[str, float] = pydantic.Field(
+    avg_usage_by_daily: dict[str, DailyChargingUsageDTOV1] = pydantic.Field(
         alias="avgUsageByDaily")
 
-from pydantic import BaseModel, Field
-from typing import List, Optional
-from models.modifiers import NaiveDateTime
 
-# --- HA Multi Zone ---
-
-class SpotAvgUsageWithZoneDTOV1(BaseModel):
-    model_config = {
-        "from_attributes": True
-    }
-    spot_id: int = Field(alias="spotId")
-    spot_name: str = Field(alias="spotName")
-    long: float = Field(alias="long")
-    lat: float = Field(alias="lat")
-    avg_usage_by_daily: dict[str, float] = Field(
-        alias="avgUsageByDaily")
-    linked_zone_id: str = Field(alias="linkedZoneId")
-    linked_zone_name: str = Field(alias="linkedZoneName")
+class SpotAvgUsageWithZoneDTOV1(SpotAvgUsageDTOV1):
+    linked_zone_id: str = pydantic.Field(alias="linkedZoneId")
+    linked_zone_name: str = pydantic.Field(alias="linkedZoneName")
 
 
-# --- Spot Detail (Charger Level) ---
 class ChargerHistorySnapshot(pydantic.BaseModel):
     time: str
     is_available: bool = pydantic.Field(alias="isAvailable")
