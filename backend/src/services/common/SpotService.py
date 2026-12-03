@@ -18,6 +18,7 @@ import json
 from models.dto.objects import (
     SpotAvgUsageMultiGeoRequestDTOV1,
     SpotAvgUsagesMultiGeoResponseDTOV1,
+    SpotAvgUsageHAZonesAsyncRequestDTOV1,
     SpotAvgUsageWithZoneDTOV1,
     SpotChargerDetailResponseDTOV1,
     SpotChargerDetailDTO,
@@ -237,7 +238,7 @@ class SpotService():
             }))
         return SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
 
-    async def create_ha_zones_task(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> str:
+    async def create_ha_zones_task(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1) -> str:
         from models.exceptions import BadRequestException
         active_task = await self._ev_boy_task_repository.find_active_task()
         if active_task:
@@ -256,8 +257,9 @@ class SpotService():
         await self._ev_boy_task_repository.session.commit()
         return task_id
 
-    async def execute_ha_zones_task(self, task_id: str, request_dto: SpotAvgUsageMultiGeoRequestDTOV1):
+    async def execute_ha_zones_task(self, task_id: str, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1):
         from models.entities import SearchStatus
+        from constants.ha_zones import HA_ZONES
         task = await self._ev_boy_task_repository.find_by_id(task_id)
         if not task: return
         
@@ -265,7 +267,7 @@ class SpotService():
         await self._ev_boy_task_repository.session.commit()
 
         try:
-            zones_data = [{"lat": z.lat, "long": z.long, "zone_id": z.id, "zone_name": z.id} for z in request_dto.zones]
+            zones_data = [{"lat": z["lat"], "long": z["long"], "zone_id": z["id"], "zone_name": z["name"]} for z in HA_ZONES]
             spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
             
             # Deduplicate spots (a spot might be within range of two different HA zones)

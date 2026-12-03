@@ -3,8 +3,6 @@ import { apiClient } from '../api/client';
 import type { APIBaseResponse } from '../api/client';
 import type { SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesMultiGeoResponseDTOV1, SpotAvgUsageDTOV1 } from '../types/api';
 
-import { HA_ZONES } from '../config/haZones';
-
 export function useGeoRangeSpots() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +19,6 @@ export function useGeoRangeSpots() {
         const submitResponse = await apiClient.post<APIBaseResponse<{taskId: string, status: string}>>(
           '/spot/ev-boy/ha-zones/async',
           {
-            zones: HA_ZONES.map(z => ({id: z.id, lat: z.lat, long: z.long})),
             radiusMeters: requestData.radiusMeters,
             startTime: requestData.startTime,
             endTime: requestData.endTime

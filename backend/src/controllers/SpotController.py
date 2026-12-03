@@ -10,6 +10,7 @@ from models.dto import (
     SpotAvgUsagesGeoRangeResponseDTOV1,
     SpotAvgUsageGeoRangeRequestDTOV1,
     SpotAvgUsageMultiGeoRequestDTOV1,
+    SpotAvgUsageHAZonesAsyncRequestDTOV1,
     SpotChargerDetailResponseDTOV1,
     SpotAvgUsagesMultiGeoResponseDTOV1
 )
@@ -55,7 +56,7 @@ class SpotController:
         return success(await self.spot_service.find_ha_zones(request_dto=request_dto))
 
     @spot_router.post("/spot/ev-boy/ha-zones/async", response_model=APIBaseResponseDTO[dict])
-    async def find_ha_zones_async(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:
+    async def find_ha_zones_async(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:
         task_id = await self.spot_service.create_ha_zones_task(request_dto=request_dto)
         background_tasks.add_task(self.spot_service.execute_ha_zones_task, task_id, request_dto)
         return success({"taskId": task_id, "status": "PENDING"})

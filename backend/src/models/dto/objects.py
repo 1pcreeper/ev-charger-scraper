@@ -23,6 +23,11 @@ class HAZoneRequest(BaseModel):
     lat: float
     long: float
 
+class SpotAvgUsageHAZonesAsyncRequestDTOV1(BaseModel):
+    radius_meters: float = Field(alias="radiusMeters")
+    start_time: NaiveDateTime = Field(alias="startTime")
+    end_time: NaiveDateTime = Field(alias="endTime")
+
 class SpotAvgUsageMultiGeoRequestDTOV1(BaseModel):
     zones: List[HAZoneRequest] = Field(alias="zones")
     radius_meters: float = Field(alias="radiusMeters")
