@@ -1,7 +1,7 @@
 import ast
 
 import pydantic
-import backend.src.models.dto.objects
+import models.dto.objects
 import models.modifiers
 
 
