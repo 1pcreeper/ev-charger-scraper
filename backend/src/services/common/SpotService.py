@@ -17,13 +17,15 @@ import os
 import json
 from models.dto.objects import (
     SpotAvgUsageWithZoneDTOV1,
-    SpotChargerDetailResponseDTOV1,
     SpotChargerDetailDTO,
     ChargerHistorySnapshot,
     SpotAvgUsageDTOV1
 )
 from models.dto.requests import SpotAvgUsageHAZonesAsyncRequestDTOV1, SpotAvgUsageMultiGeoRequestDTOV1
-from models.dto.responses import SpotAvgUsagesMultiGeoResponseDTOV1
+from models.dto.responses import (
+    SpotAvgUsagesMultiGeoResponseDTOV1,
+    SpotChargerDetailResponseDTOV1
+)
 from enum import Enum
 import datetime
 from datetime import timedelta
