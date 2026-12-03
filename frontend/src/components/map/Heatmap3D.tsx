@@ -3,6 +3,7 @@ import DeckGL from '@deck.gl/react';
 import { ColumnLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { HexagonLayer } from '@deck.gl/aggregation-layers';
 import Map from 'react-map-gl/mapbox';
+import { Eye, EyeOff } from 'lucide-react';
 import type { MapViewState, PickingInfo } from '@deck.gl/core';
 import type { SpotAvgUsageDTOV1 } from '../../types/api';
 import { HA_ZONES } from '../../config/haZones';
@@ -35,6 +36,7 @@ interface Heatmap3DProps {
 export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick, showHA, haSpotIds, pickedCoords }: Heatmap3DProps) {
   const [hoveredSpot, setHoveredSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
   const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>('chargingKw');
+  const [showSpotPins, setShowSpotPins] = useState(true);
 
   const layers = useMemo(() => {
     const updateHoveredSpot = (spot: SpotAvgUsageDTOV1 | null) => {
@@ -135,6 +137,7 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
 
     l.push(new ScatterplotLayer<SpotAvgUsageDTOV1>({
       id: 'ev-spots-scatter-layer',
+      visible: showSpotPins,
       data,
       pickable: true,
       opacity: 0.95,
@@ -174,6 +177,7 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
 
     l.push(new TextLayer<SpotAvgUsageDTOV1>({
       id: 'charger-spot-name-label',
+      visible: showSpotPins,
       data: hoveredSpot ? [hoveredSpot] : [],
       pickable: false,
       characterSet: 'auto',
@@ -192,13 +196,25 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
     }));
 
     return l;
-  }, [data, selectedTime, onSpotSelect, showHA, haSpotIds, pickedCoords, hoveredSpot, heatmapMetric]);
+  }, [data, selectedTime, onSpotSelect, showHA, haSpotIds, pickedCoords, hoveredSpot, heatmapMetric, showSpotPins]);
 
   return (
     <div className="relative w-full h-full">
       <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-2">
         <span className="text-[10px] font-bold text-neutral-300 tracking-widest uppercase">Heatmap metric</span>
         <UsageMetricSwitch value={heatmapMetric} onChange={setHeatmapMetric} />
+        <button
+          type="button"
+          aria-pressed={showSpotPins}
+          onClick={() => {
+            setShowSpotPins(current => !current);
+            setHoveredSpot(null);
+          }}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+        >
+          {showSpotPins ? <EyeOff size={15} /> : <Eye size={15} />}
+          {showSpotPins ? 'Hide Spot Pins' : 'Show Spot Pins'}
+        </button>
       </div>
       <DeckGL
         initialViewState={INITIAL_VIEW_STATE}
