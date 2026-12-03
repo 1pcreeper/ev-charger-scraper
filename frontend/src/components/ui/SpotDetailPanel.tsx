@@ -7,6 +7,27 @@ import { formatUsageDate, getDailyUsage } from '../../utils/usage';
 
 const CHARGER_TYPE_COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f87171', '#a78bfa'];
 
+const hasPowerData = (charger: SpotChargerDetailDTO) =>
+  Number.isFinite(charger.powerKw) && charger.powerKw > 0;
+
+const getChargerGroupKey = (charger: SpotChargerDetailDTO) =>
+  hasPowerData(charger)
+    ? `power:${charger.powerKw}`
+    : `type:${charger.chargerType?.trim() || 'Unknown'}`;
+
+const getChargerGroupLabel = (charger: SpotChargerDetailDTO) =>
+  hasPowerData(charger)
+    ? `${charger.powerKw} kW Charger`
+    : `${charger.chargerType?.trim() || 'Unknown'} Charger`;
+
+interface ChargerGroup {
+  total: number;
+  charging: number;
+  chargers: SpotChargerDetailDTO[];
+  label: string;
+  powerKw: number | null;
+}
+
 interface SpotDetailPanelProps {
   spot: SpotAvgUsageDTOV1 | null;
   onClose: () => void;
@@ -19,11 +40,11 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   const { detailData, fetchSpotDetail, loading, error } = useSpotDetail();
   
   // Drill-down state
-  const [selectedKw, setSelectedKw] = useState<number | null>(null);
+  const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (spot) {
-      setSelectedKw(null);
+      setSelectedGroupKey(null);
       fetchSpotDetail({
         spotId: spot.spotId,
         startTime,
@@ -68,16 +89,22 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   });
 
   // --- Stage 1: Summary Calculation ---
-  // Group chargers by kW
-  const kwGroups: Record<number, { total: number, charging: number, chargers: SpotChargerDetailDTO[] }> = {};
+  const chargerGroups: Record<string, ChargerGroup> = {};
   
   if (detailData) {
     detailData.chargers.forEach(c => {
-      if (!kwGroups[c.powerKw]) {
-        kwGroups[c.powerKw] = { total: 0, charging: 0, chargers: [] };
+      const groupKey = getChargerGroupKey(c);
+      if (!chargerGroups[groupKey]) {
+        chargerGroups[groupKey] = {
+          total: 0,
+          charging: 0,
+          chargers: [],
+          label: getChargerGroupLabel(c),
+          powerKw: hasPowerData(c) ? c.powerKw : null
+        };
       }
-      kwGroups[c.powerKw].total += 1;
-      kwGroups[c.powerKw].chargers.push(c);
+      chargerGroups[groupKey].total += 1;
+      chargerGroups[groupKey].chargers.push(c);
       
       // Find the exact snapshot for the currently selected time scrubber value
       // The API history array should have ISO strings, so we match just the time part YYYY-MM-DD
@@ -88,29 +115,29 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
       });
 
       if (snapshot && !snapshot.isAvailable) {
-        kwGroups[c.powerKw].charging += 1;
+        chargerGroups[groupKey].charging += 1;
       }
     });
   }
 
   // --- Stage 2: Drill-down Chart Calculation ---
   let chartData: any[] = [];
-  if (selectedKw !== null && detailData) {
-    const chargersForKw = detailData.chargers.filter(c => c.powerKw === selectedKw);
+  if (selectedGroupKey !== null && detailData) {
+    const chargersForGroup = chargerGroups[selectedGroupKey]?.chargers ?? [];
     
     // We assume all chargers share the same timeline array of times.
     // If one has it, we map the X-axis over it.
-    if (chargersForKw.length > 0) {
-       chartData = chargersForKw[0].history.map((_, index) => {
-         const t = new Date(chargersForKw[0].history[index].time);
+    if (chargersForGroup.length > 0) {
+       chartData = chargersForGroup[0].history.map((_, index) => {
+         const t = new Date(chargersForGroup[0].history[index].time);
          const timeStr = `${t.getFullYear()}-${(t.getMonth()+1).toString().padStart(2, '0')}-${t.getDate().toString().padStart(2, '0')}`;
          const d: any = { time: timeStr };
          let totalUsed = 0;
-         chargersForKw.forEach(c => {
+         chargersForGroup.forEach(c => {
             const snap = c.history[index];
             if (snap && !snap.isAvailable) totalUsed++;
          });
-         d.utilization = (totalUsed / chargersForKw.length) * 100;
+         d.utilization = (totalUsed / chargersForGroup.length) * 100;
          return d;
        });
     }
@@ -138,7 +165,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
         </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-        {selectedKw === null ? (
+        {selectedGroupKey === null ? (
           /* STAGE 1: Summary List */
           <div className="p-6">
             <div className="mb-8">
@@ -207,20 +234,22 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
               Hardware Status Snapshot
             </h3>
             
-            {Object.keys(kwGroups).length === 0 ? (
+            {Object.keys(chargerGroups).length === 0 ? (
                <p className="text-neutral-500 italic text-sm">No charger hardware data available.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {Object.entries(kwGroups)
-                  .sort(([kwA], [kwB]) => Number(kwB) - Number(kwA))
-                  .map(([kw, group]) => {
+                {Object.entries(chargerGroups)
+                  .sort(([, groupA], [, groupB]) =>
+                    (groupB.powerKw ?? -1) - (groupA.powerKw ?? -1) ||
+                    groupA.label.localeCompare(groupB.label)
+                  )
+                  .map(([groupKey, group]) => {
                     const percent = (group.charging / group.total) * 100;
-                    const kwNum = Number(kw);
                     
                     return (
                       <div 
-                        key={kw} 
-                        onClick={() => setSelectedKw(kwNum)}
+                        key={groupKey}
+                        onClick={() => setSelectedGroupKey(groupKey)}
                         className="group bg-slate-800/40 border border-white/10 hover:border-emerald-400 rounded-xl p-5 cursor-pointer transition-all hover:-translate-y-1 hover:shadow-lg text-white"
                       >
                         <div className="flex justify-between items-center mb-2">
@@ -228,7 +257,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                             <div className="bg-slate-900/50 p-2 rounded-lg group-hover:bg-emerald-400/20 transition-colors">
                               <Zap size={18} className="text-emerald-400" />
                             </div>
-                            <span className="font-bold text-lg">{kwNum} kW Charger</span>
+                            <span className="font-bold text-lg">{group.label}</span>
                           </div>
                           <span className="text-sm font-medium bg-slate-900/50 px-3 py-1 rounded border border-white/5">
                             <span className={group.charging === group.total ? 'text-red-400' : 'text-emerald-400'}>{group.charging}</span> / {group.total} in use
@@ -253,7 +282,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
           /* STAGE 2: Drill-down Flowchart */
           <div className="h-full flex flex-col">
             <h3 className="text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">
-              {selectedKw}kW Timeline Utilization
+              {chargerGroups[selectedGroupKey]?.label} Timeline Utilization
             </h3>
             <div className="flex-1 min-h-[300px] w-full -ml-4">
               <ResponsiveContainer width="100%" height="100%">

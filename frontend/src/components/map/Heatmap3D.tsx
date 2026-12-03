@@ -43,7 +43,7 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         data,
         pickable: true,
         extruded: true,
-        radius: 200,
+        radius: 90,
         elevationScale: 2,
         getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
         getElevationWeight: (d: SpotAvgUsageDTOV1) =>
@@ -52,6 +52,10 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         getColorWeight: (d: SpotAvgUsageDTOV1) =>
           getDailyUsage(d, selectedTime)?.avgUsage ?? 0,
         colorAggregation: 'MEAN',
+        updateTriggers: {
+          getElevationWeight: [selectedTime],
+          getColorWeight: [selectedTime]
+        },
         colorRange: [
           [16, 185, 129],
           [245, 158, 11],
@@ -109,41 +113,6 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
       );
     }
 
-    l.push(new ScatterplotLayer<SpotAvgUsageDTOV1>({
-      id: 'ev-spots-scatter-layer',
-      data,
-      pickable: true,
-      opacity: 0.95,
-      stroked: true,
-      filled: true,
-      radiusUnits: 'pixels',
-      getRadius: 9,
-      radiusMinPixels: 7,
-      radiusMaxPixels: 18,
-      lineWidthMinPixels: 2,
-      getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
-      getFillColor: (d: SpotAvgUsageDTOV1) => {
-        if (haSpotIds.includes(d.spotId)) return [96, 165, 250];
-        const dailyUsage = getDailyUsage(d, selectedTime);
-        if (!dailyUsage) return [100, 116, 139];
-        if (dailyUsage.avgUsage > 0.8) return [239, 68, 68];
-        if (dailyUsage.avgUsage > 0.4) return [245, 158, 11];
-        return [16, 185, 129];
-      },
-      getLineColor: [255, 255, 255],
-      onHover: (info: PickingInfo) => {
-        updateHoveredSpot((info.object as SpotAvgUsageDTOV1 | undefined) ?? null);
-      },
-      onClick: (info: PickingInfo) => {
-        if (info.object) {
-          onSpotSelect(info.object as SpotAvgUsageDTOV1);
-        } else {
-          onSpotSelect(null);
-        }
-        return true;
-      }
-    }));
-
     if (pickedCoords) {
       l.push(new ColumnLayer({
         id: 'picked-pin',
@@ -157,11 +126,51 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
       }));
     }
 
+    l.push(new ScatterplotLayer<SpotAvgUsageDTOV1>({
+      id: 'ev-spots-scatter-layer',
+      data,
+      pickable: true,
+      opacity: 0.95,
+      stroked: true,
+      filled: true,
+      radiusUnits: 'pixels',
+      getRadius: 9,
+      radiusMinPixels: 7,
+      radiusMaxPixels: 18,
+      lineWidthMinPixels: 2,
+      parameters: { depthCompare: 'always', depthWriteEnabled: false },
+      getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
+      getFillColor: (d: SpotAvgUsageDTOV1) => {
+        if (haSpotIds.includes(d.spotId)) return [96, 165, 250];
+        const dailyUsage = getDailyUsage(d, selectedTime);
+        if (!dailyUsage) return [100, 116, 139];
+        if (dailyUsage.avgUsage > 0.8) return [239, 68, 68];
+        if (dailyUsage.avgUsage > 0.4) return [245, 158, 11];
+        return [16, 185, 129];
+      },
+      getLineColor: [255, 255, 255],
+      updateTriggers: {
+        getFillColor: [selectedTime, haSpotIds]
+      },
+      onHover: (info: PickingInfo) => {
+        updateHoveredSpot((info.object as SpotAvgUsageDTOV1 | undefined) ?? null);
+      },
+      onClick: (info: PickingInfo) => {
+        if (info.object) {
+          onSpotSelect(info.object as SpotAvgUsageDTOV1);
+        } else {
+          onSpotSelect(null);
+        }
+        return true;
+      }
+    }));
+
     l.push(new TextLayer<SpotAvgUsageDTOV1>({
       id: 'charger-spot-name-label',
       data: hoveredSpot ? [hoveredSpot] : [],
       pickable: false,
       characterSet: 'auto',
+      parameters: { depthCompare: 'always', depthWriteEnabled: false },
       getPosition: (spot: SpotAvgUsageDTOV1) => [spot.long, spot.lat],
       getText: (spot: SpotAvgUsageDTOV1) => spot.spotName,
       getSize: 16,
