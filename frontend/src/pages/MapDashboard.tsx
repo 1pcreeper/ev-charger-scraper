@@ -28,9 +28,9 @@ export default function MapDashboard() {
   const [isDashboardOpen, setIsDashboardOpen] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Map Picking State
-  const [isMapPicking, setIsMapPicking] = useState(false);
-  const [pickedCoords, setPickedCoords] = useState<{lat: number, long: number} | null>(null);
+    // Map Picking State
+    const [isMapPicking, setIsMapPicking] = useState(false);
+    const [pickedCoords, setPickedCoords] = useState<{lat: number, long: number} | null>(null);
 
   // HA State
   const [showHA, setShowHA] = useState(false);

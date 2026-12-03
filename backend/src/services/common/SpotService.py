@@ -138,7 +138,6 @@ class SpotService():
         active_task = await self._ev_boy_task_repository.find_active_task()
         if active_task:
             raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please cancel it first or wait.")
-
         import uuid
         from models.entities import EvBoyTask, SearchStatus
         task_id = str(uuid.uuid4())
@@ -159,27 +158,42 @@ class SpotService():
         return task_id
 
     async def execute_geo_range_task(self, task_id: str, request_dto: SpotAvgUsageGeoRangeRequestDTOV1):
+        import models.entities
         from models.entities import SearchStatus
         import asyncio
-        task = await self._ev_boy_task_repository.find_by_id(task_id)
-        if not task:
-            return
+        import repositories.base
+        import sqlalchemy.ext.asyncio
+        from config.env import BACKEND_SERVER_DATABASE_SQLALCHEMY_URL
         
-        task.status = SearchStatus.PROCESSING
-        await self._ev_boy_task_repository.session.commit()
-
+        # When running in a background asyncio Task, we must spawn a new SQLAlchemy session 
+        # because the HTTP request's scoped session has already been torn down!
+        engine = sqlalchemy.ext.asyncio.create_async_engine(BACKEND_SERVER_DATABASE_SQLALCHEMY_URL)
+        session_maker = sqlalchemy.ext.asyncio.async_sessionmaker(bind=engine, class_=sqlalchemy.ext.asyncio.AsyncSession, expire_on_commit=False)
+        new_session = session_maker()
         try:
-            # Reusing the existing function to calculate
-            result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
+            task = await new_session.get(models.entities.EvBoyTask, task_id)
+            if not task:
+                return
             
-            # Serialize the result DTO to dict for JSONB
-            task.result_data = result_dto.model_dump(by_alias=True)
-            task.status = SearchStatus.READY
-            await self._ev_boy_task_repository.session.commit()
-        except Exception as e:
-            print(f"Task {task_id} failed: {e}")
-            task.status = SearchStatus.FAILED
-            await self._ev_boy_task_repository.session.commit()
+            task.status = SearchStatus.PROCESSING
+            await new_session.commit()
+
+            try:
+                # We need to temporarily set the thread_safe_session to our new session
+                # for the duration of this background task since find_avg_usage accesses it via self._ev_boy_spot_repository.session
+                repositories.base.SqlalchemySessionRepository.set_session(lambda: new_session)
+                result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
+                
+                # Serialize the result DTO to dict for JSONB
+                task.result_data = result_dto.model_dump(by_alias=True)
+                task.status = SearchStatus.READY
+                await new_session.commit()
+            except Exception as e:
+                print(f"Task {task_id} failed: {e}")
+                task.status = SearchStatus.FAILED
+                await new_session.commit()
+        finally:
+            await new_session.close()
 
     async def get_task_status(self, task_id: str) -> dict:
         task = await self._ev_boy_task_repository.find_by_id(task_id)
@@ -243,8 +257,7 @@ class SpotService():
         from models.exceptions import BadRequestException
         active_task = await self._ev_boy_task_repository.find_active_task()
         if active_task:
-            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please wait.")
-
+            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please cancel it first or wait.")
         import uuid
         from models.entities import EvBoyTask, SearchStatus
         task_id = str(uuid.uuid4())
@@ -259,47 +272,59 @@ class SpotService():
         return task_id
 
     async def execute_ha_zones_task(self, task_id: str, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1):
+        import models.entities
         from models.entities import SearchStatus
         from constants.ha_zones import HA_ZONES
-        task = await self._ev_boy_task_repository.find_by_id(task_id)
-        if not task: return
+        import repositories.base
+        import sqlalchemy.ext.asyncio
+        from config.env import BACKEND_SERVER_DATABASE_SQLALCHEMY_URL
         
-        task.status = SearchStatus.PROCESSING
-        await self._ev_boy_task_repository.session.commit()
-
+        engine = sqlalchemy.ext.asyncio.create_async_engine(BACKEND_SERVER_DATABASE_SQLALCHEMY_URL)
+        session_maker = sqlalchemy.ext.asyncio.async_sessionmaker(bind=engine, class_=sqlalchemy.ext.asyncio.AsyncSession, expire_on_commit=False)
+        new_session = session_maker()
         try:
-            zones_data = [{"lat": z["lat"], "long": z["long"], "zone_id": z["id"], "zone_name": z["name"]} for z in HA_ZONES]
-            spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
+            task = await new_session.get(models.entities.EvBoyTask, task_id)
+            if not task: return
             
-            # Deduplicate spots (a spot might be within range of two different HA zones)
-            unique_spots_map = {}
-            for item in spot_zone_mappings:
-                spot = item["spot"]
-                if spot.id not in unique_spots_map:
-                    unique_spots_map[spot.id] = item
+            task.status = SearchStatus.PROCESSING
+            await new_session.commit()
 
-            spot_avgs = []
-            for spot_id, item in unique_spots_map.items():
-                spot = item["spot"]
-                avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
-                spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
-                    "spotId": spot.id,
-                    "spotName": spot.name,
-                    "long": avg_usage_dto.long,
-                    "lat": avg_usage_dto.lat,
-                    "avgUsageByDaily": avg_usage_dto.avg_usage_by_daily,
-                    "linkedZoneId": item["linked_zone_id"],
-                    "linkedZoneName": item["linked_zone_name"]
-                }))
-            
-            result_dto = SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
-            task.result_data = result_dto.model_dump(by_alias=True)
-            task.status = SearchStatus.READY
-            await self._ev_boy_task_repository.session.commit()
-        except Exception as e:
-            print(f"HA Zones Task {task_id} failed: {e}")
-            task.status = SearchStatus.FAILED
-            await self._ev_boy_task_repository.session.commit()
+            try:
+                repositories.base.SqlalchemySessionRepository.set_session(lambda: new_session)
+                zones_data = [{"lat": z["lat"], "long": z["long"], "zone_id": z["id"], "zone_name": z["name"]} for z in HA_ZONES]
+                spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
+                
+                # Deduplicate spots (a spot might be within range of two different HA zones)
+                unique_spots_map = {}
+                for item in spot_zone_mappings:
+                    spot = item["spot"]
+                    if spot.id not in unique_spots_map:
+                        unique_spots_map[spot.id] = item
+
+                spot_avgs = []
+                for spot_id, item in unique_spots_map.items():
+                    spot = item["spot"]
+                    avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
+                    spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
+                        "spotId": spot.id,
+                        "spotName": spot.name,
+                        "long": avg_usage_dto.long,
+                        "lat": avg_usage_dto.lat,
+                        "avgUsageByDaily": avg_usage_dto.avg_usage_by_daily,
+                        "linkedZoneId": item["linked_zone_id"],
+                        "linkedZoneName": item["linked_zone_name"]
+                    }))
+                
+                result_dto = SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
+                task.result_data = result_dto.model_dump(by_alias=True)
+                task.status = SearchStatus.READY
+                await new_session.commit()
+            except Exception as e:
+                print(f"HA Zones Task {task_id} failed: {e}")
+                task.status = SearchStatus.FAILED
+                await new_session.commit()
+        finally:
+            await new_session.close()
 
     # --- Spot Detail Drilldown Logic ---
     async def get_spot_charger_details(self, request_dto: SpotAvgUsageRequestDTOV1) -> SpotChargerDetailResponseDTOV1:

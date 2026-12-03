@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, BackgroundTasks
 from fastapi_injector import Injected
 from fastapi_utils.cbv import cbv
@@ -33,9 +34,9 @@ class SpotController:
         return success(await self.spot_service.find_avg_usage_in_ev_boy_by_geo_range(request_dto=request_dto))
 
     @spot_router.post("/spot/ev-boy/avg/geo-range/async", response_model=APIBaseResponseDTO[dict])
-    async def find_avg_usage_in_ev_boy_by_geo_range_async(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:
+    async def find_avg_usage_in_ev_boy_by_geo_range_async(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1) -> APIBaseResponseDTO[dict]:
         task_id = await self.spot_service.create_geo_range_task(request_dto=request_dto)
-        background_tasks.add_task(self.spot_service.execute_geo_range_task, task_id, request_dto)
+        asyncio.create_task(self.spot_service.execute_geo_range_task(task_id, request_dto))
         return success({"taskId": task_id, "status": "PENDING"})
 
     @spot_router.get("/spot/ev-boy/task/{task_id}", response_model=APIBaseResponseDTO[dict])
@@ -56,9 +57,9 @@ class SpotController:
         return success(await self.spot_service.find_ha_zones(request_dto=request_dto))
 
     @spot_router.post("/spot/ev-boy/ha-zones/async", response_model=APIBaseResponseDTO[dict])
-    async def find_ha_zones_async(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:
+    async def find_ha_zones_async(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1) -> APIBaseResponseDTO[dict]:
         task_id = await self.spot_service.create_ha_zones_task(request_dto=request_dto)
-        background_tasks.add_task(self.spot_service.execute_ha_zones_task, task_id, request_dto)
+        asyncio.create_task(self.spot_service.execute_ha_zones_task(task_id, request_dto))
         return success({"taskId": task_id, "status": "PENDING"})
 
     @spot_router.post("/spot/ev-boy/spot-detail", response_model=APIBaseResponseDTO[SpotChargerDetailResponseDTOV1])

@@ -1,12 +1,12 @@
 import { useState, useCallback } from 'react';
 import { apiClient } from '../api/client';
 import type { APIBaseResponse } from '../api/client';
-import type { SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesMultiGeoResponseDTOV1, SpotAvgUsageDTOV1 } from '../types/api';
+import type { SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesMultiGeoResponseDTOV1 } from '../types/api';
 
 export function useGeoRangeSpots() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<SpotAvgUsageDTOV1[]>([]);
+  const [data, setData] = useState<any[]>([]);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
   const fetchSpots = useCallback(async (requestData: SpotAvgUsageGeoRangeRequestDTOV1, isHA: boolean = false) => {
@@ -28,7 +28,7 @@ export function useGeoRangeSpots() {
         
         const taskId = submitResponse.data.data.taskId;
         let isDone = false;
-        let finalData: SpotAvgUsageDTOV1[] = [];
+        let finalData: any[] = [];
         while (!isDone) {
           await new Promise(resolve => setTimeout(resolve, 2000));
           const statusResponse = await apiClient.get<APIBaseResponse<any>>(`/spot/ev-boy/task/${taskId}`);
@@ -60,7 +60,7 @@ export function useGeoRangeSpots() {
         const taskId = submitResponse.data.data.taskId;
         
         let isDone = false;
-        let finalData: SpotAvgUsageDTOV1[] = [];
+        let finalData: any[] = [];
         while (!isDone) {
           await new Promise(resolve => setTimeout(resolve, 2000));
           

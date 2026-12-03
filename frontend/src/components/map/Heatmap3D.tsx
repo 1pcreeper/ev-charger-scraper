@@ -46,14 +46,15 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           [245, 158, 11],  // Amber-500 (Medium usage)
           [239, 68, 68]    // Red-500 (High usage)
         ],
-        onClick: (info: PickingInfo) => {
-          if (info.object && info.object.points && info.object.points.length > 0) {
-             onSpotSelect(info.object.points[0].source as SpotAvgUsageDTOV1);
-          } else {
-             onSpotSelect(null);
+          onClick: (info: PickingInfo) => {
+            if (info.object && info.object.points && info.object.points.length > 0) {
+              const spot = info.object.points[0].source as SpotAvgUsageDTOV1;
+              if (spot.spotId) onSpotSelect(spot);
+            } else {
+               onSpotSelect(null);
+            }
+            return true;
           }
-          return true;
-        }
       }),
       new ScatterplotLayer<SpotAvgUsageDTOV1>({
         id: 'ev-spots-scatter-layer',
@@ -75,14 +76,14 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           return [16, 185, 129];
         },
         getLineColor: [255, 255, 255],
-        onClick: (info: PickingInfo) => {
-          if (info.object) {
-            onSpotSelect(info.object as SpotAvgUsageDTOV1);
-          } else {
-            onSpotSelect(null);
+          onClick: (info: PickingInfo) => {
+            if (info.object) {
+              onSpotSelect(info.object as SpotAvgUsageDTOV1);
+            } else {
+              onSpotSelect(null);
+            }
+            return true;
           }
-          return true;
-        }
       })
     ];
 
@@ -114,7 +115,19 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
             onMapClick(info.coordinate[1], info.coordinate[0]);
           }
         }}
-        getTooltip={({object}) => object && `${object.spotName}\\nUsage: ${Math.round((object.avgUsageByDaily[selectedTime] || 0) * 100)}%`}
+        getTooltip={({object}) => {
+          if (!object) return null;
+          // Deck.gl aggregation layer object:
+          if (object.points && object.points.length > 0) {
+            const count = object.points.length;
+            const avg = Math.round((object.colorValue || 0) * 100);
+            return `Hexagon Area\\n${count} Chargers\\nAvg Usage: ${avg}%`;
+          }
+          // Normal scatterplot object:
+          const usage = Math.round((object.avgUsageByDaily?.[selectedTime] || 0) * 100);
+          const zoneText = object.linkedZoneName ? `\\nZone: ${object.linkedZoneName}` : '';
+          return `${object.spotName}\\nUsage: ${usage}%${zoneText}`;
+        }}
       >
         {MAPBOX_ACCESS_TOKEN ? (
           <Map mapStyle="mapbox://styles/mapbox/dark-v11" mapboxAccessToken={MAPBOX_ACCESS_TOKEN} />
