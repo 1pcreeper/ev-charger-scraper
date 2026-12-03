@@ -16,15 +16,14 @@ from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
 import os
 import json
 from models.dto.objects import (
-    SpotAvgUsageMultiGeoRequestDTOV1,
-    SpotAvgUsagesMultiGeoResponseDTOV1,
-    SpotAvgUsageHAZonesAsyncRequestDTOV1,
     SpotAvgUsageWithZoneDTOV1,
     SpotChargerDetailResponseDTOV1,
     SpotChargerDetailDTO,
     ChargerHistorySnapshot,
     SpotAvgUsageDTOV1
 )
+from models.dto.requests import SpotAvgUsageHAZonesAsyncRequestDTOV1, SpotAvgUsageMultiGeoRequestDTOV1
+from models.dto.responses import SpotAvgUsagesMultiGeoResponseDTOV1
 from enum import Enum
 import datetime
 from datetime import timedelta

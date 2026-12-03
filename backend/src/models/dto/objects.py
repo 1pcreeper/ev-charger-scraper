@@ -13,27 +13,24 @@ class SpotAvgUsageDTOV1(pydantic.BaseModel):
     avg_usage_by_daily: dict[str, float] = pydantic.Field(
         alias="avgUsageByDaily")
 
+from pydantic import BaseModel, Field
+from typing import List, Optional
+from models.modifiers import NaiveDateTime
+
 # --- HA Multi Zone ---
 
-
-class HAZoneRequest(pydantic.BaseModel):
-    id: str
-    lat: float
-    long: float
-
-
-class SpotAvgUsageWithZoneDTOV1(pydantic.BaseModel):
-    model_config: pydantic.ConfigDict = {
+class SpotAvgUsageWithZoneDTOV1(BaseModel):
+    model_config = {
         "from_attributes": True
     }
-    spot_id: int = pydantic.Field(alias="spotId")
-    spot_name: str = pydantic.Field(alias="spotName")
-    long: float = pydantic.Field(alias="long")
-    lat: float = pydantic.Field(alias="lat")
-    avg_usage_by_daily: dict[str, float] = pydantic.Field(
+    spot_id: int = Field(alias="spotId")
+    spot_name: str = Field(alias="spotName")
+    long: float = Field(alias="long")
+    lat: float = Field(alias="lat")
+    avg_usage_by_daily: dict[str, float] = Field(
         alias="avgUsageByDaily")
-    linked_zone_id: str = pydantic.Field(alias="linkedZoneId")
-    linked_zone_name: str = pydantic.Field(alias="linkedZoneName")
+    linked_zone_id: str = Field(alias="linkedZoneId")
+    linked_zone_name: str = Field(alias="linkedZoneName")
 
 
 # --- Spot Detail (Charger Level) ---

@@ -3,6 +3,7 @@ import ast
 import pydantic
 import models.dto.objects
 import models.modifiers
+from typing import List
 
 
 class PowerSpotCreateRequestDTO(pydantic.BaseModel):
@@ -39,8 +40,13 @@ class SpotAvgUsageHAZonesAsyncRequestDTOV1(pydantic.BaseModel):
     end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
 
 
+class HAZoneRequest(pydantic.BaseModel):
+    id: str
+    lat: float
+    long: float
+
 class SpotAvgUsageMultiGeoRequestDTOV1(pydantic.BaseModel):
-    zones: ast.List[backend.src.models.dto.objects.HAZoneRequest] = pydantic.Field(
+    zones: List[HAZoneRequest] = pydantic.Field(
         alias="zones")
     radius_meters: float = pydantic.Field(alias="radiusMeters")
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
