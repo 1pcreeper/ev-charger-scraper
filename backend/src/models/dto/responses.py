@@ -1,9 +1,7 @@
 import typing
-
-
 import pydantic
 import models.bo.evboy
-import models.dto.objects
+from .objects import SpotAvgUsageDTOV1, SpotAvgUsageWithZoneDTOV1, SpotChargerDetailDTO
 
 
 class PowerSpotCreateResponseDTO(pydantic.BaseModel):
@@ -19,8 +17,7 @@ class SpotAvgUsageResponseDTOV1(pydantic.BaseModel):
     model_config: pydantic.ConfigDict = {
         "from_attributes": True
     }
-    spot: models.dto.objects.SpotAvgUsageDTOV1 = pydantic.Field(alias="spot")
-
+    spot: SpotAvgUsageDTOV1 = pydantic.Field(alias="spot")
 
 class SpotAvgUsagesGeoRangeResponseDTOV1(pydantic.BaseModel):
     model_config: pydantic.ConfigDict = {
@@ -28,18 +25,16 @@ class SpotAvgUsagesGeoRangeResponseDTOV1(pydantic.BaseModel):
     }
     search_long: float = pydantic.Field(alias="searchLong")
     search_lat: float = pydantic.Field(alias="searchLat")
-    spots: typing.List[models.dto.objects.SpotAvgUsageDTOV1] = pydantic.Field(
+    spots: typing.List[SpotAvgUsageDTOV1] = pydantic.Field(
         alias="spots")
 
-
-class SpotAvgUsagesMultiGeoResponseDTOV1(pydantic.pydantic.BaseModel):
+class SpotAvgUsagesMultiGeoResponseDTOV1(pydantic.BaseModel):
     model_config: pydantic.ConfigDict = {
         "from_attributes": True
     }
-    spots: typing.typing.List[models.dto.objects.SpotAvgUsageWithZoneDTOV1] = pydantic.pydantic.Field(
+    spots: typing.List[SpotAvgUsageWithZoneDTOV1] = pydantic.Field(
         alias="spots")
 
-
-class SpotChargerDetailResponseDTOV1(pydantic.pydantic.BaseModel):
-    spot_id: int = pydantic.pydantic.Field(alias="spotId")
-    chargers: typing.typing.List[models.dto.objects.SpotChargerDetailDTO]
+class SpotChargerDetailResponseDTOV1(pydantic.BaseModel):
+    spot_id: int = pydantic.Field(alias="spotId")
+    chargers: typing.List[SpotChargerDetailDTO]

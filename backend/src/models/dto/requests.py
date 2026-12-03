@@ -46,7 +46,7 @@ class HAZoneRequest(pydantic.BaseModel):
     long: float
 
 class SpotAvgUsageMultiGeoRequestDTOV1(pydantic.BaseModel):
-    zones: List[HAZoneRequest] = pydantic.Field(
+    zones: List["HAZoneRequest"] = pydantic.Field(
         alias="zones")
     radius_meters: float = pydantic.Field(alias="radiusMeters")
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
