@@ -2,6 +2,7 @@ import asyncio
 import typing
 import injector as injector_
 import contexts.AppModule
+import repositories.base
 
 
 async def run_scraper() -> typing.NoReturn:
@@ -23,3 +24,5 @@ async def run_scraper() -> typing.NoReturn:
         except Exception as e:
             print(
                 f"⚠️ [FastAPI] Unexpected error occurred during scrap process: {e}", flush=True)
+        finally:
+            await repositories.base.SqlalchemySessionRepository.session.remove()

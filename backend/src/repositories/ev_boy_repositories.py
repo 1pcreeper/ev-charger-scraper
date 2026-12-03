@@ -247,9 +247,17 @@ class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
 
     async def find_active_task(self):
         stmt = select(self.model).where(
-            self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING]))
+            self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING])
+        ).order_by(self.model.created_at.asc())
         result = await self.session.execute(stmt)
         return result.scalars().first()
+
+    async def find_unfinished_tasks(self):
+        stmt = select(self.model).where(
+            self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING])
+        ).order_by(self.model.created_at.asc())
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
 
     async def find_by_id(self, record_id: Any) -> Optional[EvBoyTask]:
         stmt = select(self.model).where(self.model.id == record_id)

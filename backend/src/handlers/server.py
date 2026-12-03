@@ -23,19 +23,41 @@ async def lifespan(app: fastapi.FastAPI) -> typing.AsyncGenerator[None, None]:
     print("⚡ [FastAPI] Booting up background workers...", flush=True)
     run_scraper_task: asyncio.Task[typing.NoReturn] = asyncio.create_task(
         runners.run_scraper())
-
-    yield
-
-    print("🛑 [FastAPI] Shutting down workers...", flush=True)
+    task_queue_service: contexts.AppModule.TaskQueueService = injector.get(
+        contexts.AppModule.TaskQueueService)
+    try:
+        await task_queue_service.start()
+        yield
+    finally:
+        print("🛑 [FastAPI] Shutting down workers...", flush=True)
+        run_scraper_task.cancel()
+        await task_queue_service.stop()
+        with contextlib.suppress(asyncio.CancelledError):
+            await run_scraper_task
+        await engine.dispose()
 
 engine: sqlalchemy.ext.asyncio.AsyncEngine = sqlalchemy.ext.asyncio.create_async_engine(
-    config.env.BACKEND_SERVER_DATABASE_SQLALCHEMY_URL, echo=True)
+    config.env.BACKEND_SERVER_DATABASE_SQLALCHEMY_URL,
+    echo=False,
+    pool_pre_ping=True)
 session: sqlalchemy.ext.asyncio.async_sessionmaker[sqlalchemy.ext.asyncio.AsyncSession] = sqlalchemy.ext.asyncio.async_sessionmaker(autocommit=False, autoflush=False,
                                                                                                                                     bind=engine, class_=sqlalchemy.ext.asyncio.AsyncSession, expire_on_commit=False)
 thread_safe_session: sqlalchemy.ext.asyncio.async_scoped_session[sqlalchemy.ext.asyncio.AsyncSession] = sqlalchemy.ext.asyncio.async_scoped_session(
     session, scopefunc=asyncio.current_task)
 repositories.base.SqlalchemySessionRepository.set_session(thread_safe_session)
-app = fastapi.FastAPI(title="EV Charger Backend", lifespan=lifespan)
+
+
+async def release_database_session():
+    try:
+        yield
+    finally:
+        await thread_safe_session.remove()
+
+
+app = fastapi.FastAPI(
+    title="EV Charger Backend",
+    lifespan=lifespan,
+    dependencies=[fastapi.Depends(release_database_session)])
 options = fastapi_injector.RequestScopeOptions(enable_cleanup=True)
 injector = injector_.Injector([contexts.AppModule.AppModule()])
 fastapi_injector.attach_injector(app, injector, options=options)

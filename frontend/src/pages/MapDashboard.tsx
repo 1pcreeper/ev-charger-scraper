@@ -6,7 +6,7 @@ import SidebarNav from '../components/ui/SidebarNav';
 import { useGeoRangeSpots } from '../hooks/useGeoRangeSpots';
 import { useSingleSpot } from '../hooks/useSingleSpot';
 import type { SpotAvgUsageDTOV1 } from '../types/api';
-import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar, MapPin } from 'lucide-react';
+import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import { saveHistory } from '../utils/db';
 const formatForInput = (d: Date) => {
   const pad = (value: number) => value.toString().padStart(2, '0');
@@ -21,7 +21,7 @@ export default function MapDashboard() {
     checkActiveTask();
   }, [checkActiveTask]);
   
-  const [timeIndex, setTimeIndex] = useState(12);
+  const [timeIndex, setTimeIndex] = useState(0);
   const [selectedSpot, setSelectedSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
   
   // Date Time Pickers
@@ -115,6 +115,12 @@ export default function MapDashboard() {
 
   const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
   const selectedTime = availableTimes[currentTimeIndex];
+  const moveTimeline = (direction: number) => {
+    setTimeIndex(Math.min(
+      Math.max(currentTimeIndex + direction, 0),
+      availableTimes.length - 1
+    ));
+  };
 
   const formatSelectedTime = (isoOrTime: string) => {
     try {
@@ -161,9 +167,10 @@ export default function MapDashboard() {
       </header>
 
       {/* HA Stats */}
-      {showHA && !loading && haSpots.length > 0 && (
-        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-10 bg-blue-900/80 backdrop-blur border border-blue-500 text-white px-6 py-2 rounded-full shadow-lg animate-in slide-in-from-top-4">
-          <p className="font-bold text-sm tracking-wide">🏥 Found <span className="text-blue-300">{haSpots.length}</span> EV spots near HA Zones</p>
+      {showHA && !loading && (
+        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-20 bg-blue-950/90 backdrop-blur border border-blue-400 text-white px-5 py-3 rounded-xl shadow-lg pointer-events-none text-center">
+          <p className="font-bold text-sm">HA zone locations: <span className="text-blue-300">blue rings and labels</span></p>
+          <p className="text-xs text-blue-200 mt-1">{haSpots.length} linked charger spots • Hover a charger to see its name</p>
         </div>
       )}
 
@@ -202,6 +209,7 @@ export default function MapDashboard() {
           selectedTime={selectedTime} 
           onSpotSelect={setSelectedSpot}
           onMapClick={handleMapClick}
+          showHA={showHA}
           haSpotIds={showHA ? haSpots.map(s => s.spotId) : []}
           pickedCoords={pickedCoords}
         />
@@ -237,8 +245,8 @@ export default function MapDashboard() {
       />
 
       {/* Time Scrubber overlay */}
-      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/60 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-10 shadow-2xl text-white transition-opacity ${selectedSpot || (isDashboardOpen && !isSidebarOpen) ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
-        
+      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${selectedSpot || (isDashboardOpen && !isSidebarOpen) ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
+
         {/* Date Time Configuration */}
         <div className="flex gap-4 mb-5 pb-5 border-b border-white/10">
           <div className="flex-1 flex flex-col">
@@ -251,23 +259,49 @@ export default function MapDashboard() {
           </div>
         </div>
 
-        {/* Timeline Slider */}
         <div className="flex justify-between items-center mb-4">
           <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Data Timeline (By Day)</span>
           <span className="text-2xl font-black text-emerald-400 tracking-tight">{formatSelectedTime(selectedTime)}</span>
         </div>
-        <input 
-          type="range" 
-          min={0} 
-          max={Math.max(0, availableTimes.length - 1)} 
-          step={1}
-          value={currentTimeIndex} 
-          onChange={(e) => setTimeIndex(Number(e.target.value))}
-          className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400 outline-none pointer-events-auto"
-        />
-        <div className="flex justify-between mt-3 text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
+        <div
+          className="flex items-center gap-3"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            aria-label="Previous day"
+            disabled={currentTimeIndex === 0}
+            onClick={() => moveTimeline(-1)}
+            className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <input
+            type="range"
+            aria-label="Select data day"
+            title={availableTimes.length > 1 ? 'Drag to select a day' : 'Only one day is available'}
+            min={0}
+            max={Math.max(0, availableTimes.length - 1)}
+            step={1}
+            value={currentTimeIndex}
+            onChange={(event) => setTimeIndex(Number(event.target.value))}
+            className="timeline-range w-full h-3 bg-slate-700 rounded-lg cursor-pointer outline-none"
+          />
+          <button
+            type="button"
+            aria-label="Next day"
+            disabled={currentTimeIndex >= availableTimes.length - 1}
+            onClick={() => moveTimeline(1)}
+            className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+        <div className="flex justify-between items-center mt-3 text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
           <span>{formatSelectedTime(availableTimes[0])}</span>
-          <span>{formatSelectedTime(availableTimes[Math.floor(availableTimes.length / 2)])}</span>
+          <span className="text-emerald-400 text-xs">
+            {currentTimeIndex + 1} / {availableTimes.length}{availableTimes.length === 1 ? ' (Only available day)' : ''}
+          </span>
           <span>{formatSelectedTime(availableTimes[availableTimes.length - 1])}</span>
         </div>
       </div>

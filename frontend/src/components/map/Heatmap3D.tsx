@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import DeckGL from '@deck.gl/react';
-import { ColumnLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { ColumnLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { HexagonLayer } from '@deck.gl/aggregation-layers';
 import Map from 'react-map-gl/mapbox';
 import type { MapViewState, PickingInfo } from '@deck.gl/core';
 import type { SpotAvgUsageDTOV1 } from '../../types/api';
+import { HA_ZONES } from '../../config/haZones';
+import type { HAZone } from '../../config/haZones';
 import { getDailyUsage } from '../../utils/usage';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
@@ -23,13 +25,19 @@ interface Heatmap3DProps {
   selectedTime: string;
   onSpotSelect: (spot: SpotAvgUsageDTOV1 | null) => void;
   onMapClick: (lat: number, long: number) => void;
+  showHA: boolean;
   haSpotIds: number[];
   pickedCoords: {lat: number, long: number} | null;
 }
 
-export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick, haSpotIds, pickedCoords }: Heatmap3DProps) {
+export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick, showHA, haSpotIds, pickedCoords }: Heatmap3DProps) {
+  const [hoveredSpot, setHoveredSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
+
   const layers = useMemo(() => {
-    const l = [
+    const updateHoveredSpot = (spot: SpotAvgUsageDTOV1 | null) => {
+      setHoveredSpot(current => current?.spotId === spot?.spotId ? current : spot);
+    };
+    const l: any[] = [
       new HexagonLayer<SpotAvgUsageDTOV1>({
         id: 'ev-spots-hexagon-layer',
         data,
@@ -49,6 +57,11 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           [245, 158, 11],
           [239, 68, 68]
         ],
+        onHover: (info: PickingInfo) => {
+          const spot = info.object?.points?.[0]?.source as SpotAvgUsageDTOV1 | undefined;
+          updateHoveredSpot(spot ?? null);
+          return true;
+        },
         onClick: (info: PickingInfo) => {
           if (info.object && info.object.points && info.object.points.length > 0) {
             const spot = info.object.points[0].source as SpotAvgUsageDTOV1;
@@ -58,38 +71,78 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           }
           return true;
         }
-      }),
-      new ScatterplotLayer<SpotAvgUsageDTOV1>({
-        id: 'ev-spots-scatter-layer',
-        data,
-        pickable: true,
-        opacity: 0.8,
-        stroked: true,
-        filled: true,
-        radiusScale: 10,
-        radiusMinPixels: 3,
-        radiusMaxPixels: 15,
-        lineWidthMinPixels: 2,
-        getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
-        getFillColor: (d: SpotAvgUsageDTOV1) => {
-          if (haSpotIds.includes(d.spotId)) return [59, 130, 246];
-          const dailyUsage = getDailyUsage(d, selectedTime);
-          if (!dailyUsage) return [100, 116, 139];
-          if (dailyUsage.avgUsage > 0.8) return [239, 68, 68];
-          if (dailyUsage.avgUsage > 0.4) return [245, 158, 11];
-          return [16, 185, 129];
-        },
-        getLineColor: [255, 255, 255],
-        onClick: (info: PickingInfo) => {
-          if (info.object) {
-            onSpotSelect(info.object as SpotAvgUsageDTOV1);
-          } else {
-            onSpotSelect(null);
-          }
-          return true;
-        }
       })
     ];
+
+    if (showHA) {
+      l.push(
+        new ScatterplotLayer<HAZone>({
+          id: 'ha-zone-markers',
+          data: HA_ZONES,
+          pickable: true,
+          filled: true,
+          stroked: true,
+          radiusUnits: 'pixels',
+          getPosition: (zone: HAZone) => [zone.long, zone.lat],
+          getRadius: 11,
+          getFillColor: [30, 64, 175, 220],
+          getLineColor: [147, 197, 253],
+          lineWidthMinPixels: 3
+        }),
+        new TextLayer<HAZone>({
+          id: 'ha-zone-labels',
+          data: HA_ZONES,
+          pickable: false,
+          characterSet: 'auto',
+          getPosition: (zone: HAZone) => [zone.long, zone.lat],
+          getText: (zone: HAZone) => zone.name,
+          getSize: 13,
+          sizeUnits: 'pixels',
+          getColor: [219, 234, 254],
+          getTextAnchor: 'start',
+          getAlignmentBaseline: 'center',
+          getPixelOffset: [17, 0],
+          background: true,
+          getBackgroundColor: [15, 23, 42, 220],
+          backgroundPadding: [6, 4, 6, 4]
+        })
+      );
+    }
+
+    l.push(new ScatterplotLayer<SpotAvgUsageDTOV1>({
+      id: 'ev-spots-scatter-layer',
+      data,
+      pickable: true,
+      opacity: 0.95,
+      stroked: true,
+      filled: true,
+      radiusUnits: 'pixels',
+      getRadius: 9,
+      radiusMinPixels: 7,
+      radiusMaxPixels: 18,
+      lineWidthMinPixels: 2,
+      getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
+      getFillColor: (d: SpotAvgUsageDTOV1) => {
+        if (haSpotIds.includes(d.spotId)) return [96, 165, 250];
+        const dailyUsage = getDailyUsage(d, selectedTime);
+        if (!dailyUsage) return [100, 116, 139];
+        if (dailyUsage.avgUsage > 0.8) return [239, 68, 68];
+        if (dailyUsage.avgUsage > 0.4) return [245, 158, 11];
+        return [16, 185, 129];
+      },
+      getLineColor: [255, 255, 255],
+      onHover: (info: PickingInfo) => {
+        updateHoveredSpot((info.object as SpotAvgUsageDTOV1 | undefined) ?? null);
+      },
+      onClick: (info: PickingInfo) => {
+        if (info.object) {
+          onSpotSelect(info.object as SpotAvgUsageDTOV1);
+        } else {
+          onSpotSelect(null);
+        }
+        return true;
+      }
+    }));
 
     if (pickedCoords) {
       l.push(new ColumnLayer({
@@ -101,11 +154,29 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         getPosition: d => [d.long, d.lat],
         getFillColor: [245, 158, 11],
         getElevation: () => 10,
-      }) as any);
+      }));
     }
 
+    l.push(new TextLayer<SpotAvgUsageDTOV1>({
+      id: 'charger-spot-name-label',
+      data: hoveredSpot ? [hoveredSpot] : [],
+      pickable: false,
+      characterSet: 'auto',
+      getPosition: (spot: SpotAvgUsageDTOV1) => [spot.long, spot.lat],
+      getText: (spot: SpotAvgUsageDTOV1) => spot.spotName,
+      getSize: 16,
+      sizeUnits: 'pixels',
+      getColor: [255, 255, 255],
+      getTextAnchor: 'middle',
+      getAlignmentBaseline: 'bottom',
+      getPixelOffset: [0, -18],
+      background: true,
+      getBackgroundColor: [2, 6, 23, 245],
+      backgroundPadding: [10, 7, 10, 7]
+    }));
+
     return l;
-  }, [data, selectedTime, onSpotSelect, haSpotIds, pickedCoords]);
+  }, [data, selectedTime, onSpotSelect, showHA, haSpotIds, pickedCoords, hoveredSpot]);
 
   return (
     <div className="relative w-full h-full">
@@ -125,6 +196,9 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
             const avg = Math.round((object.colorValue ?? 0) * 100);
             const chargingKw = object.elevationValue ?? 0;
             return `Hexagon Area\n${count} Spots\nCharging: ${chargingKw.toFixed(1)} kW\nAvg Usage: ${avg}%`;
+          }
+          if (!object.spotId && object.name) {
+            return `HA Zone\n${object.name}\n${object.lat.toFixed(4)}, ${object.long.toFixed(4)}`;
           }
           const dailyUsage = getDailyUsage(object as SpotAvgUsageDTOV1, selectedTime);
           const usage = dailyUsage ? `${Math.round(dailyUsage.avgUsage * 100)}%` : 'No data';

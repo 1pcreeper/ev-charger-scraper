@@ -115,10 +115,6 @@ class SpotService():
         return spot_avgs
             
     async def create_geo_range_task(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1) -> str:
-        from models.exceptions import BadRequestException
-        active_task = await self._ev_boy_task_repository.find_active_task()
-        if active_task:
-            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please cancel it first or wait.")
         import uuid
         from models.entities import EvBoyTask, SearchStatus
         task_id = str(uuid.uuid4())
@@ -126,42 +122,80 @@ class SpotService():
             id=task_id,
             status=SearchStatus.PENDING,
             task_type="GEO_RANGE_USAGE",
-            request_params={
-                "long": request_dto.long,
-                "lat": request_dto.lat,
-                "radius_meters": request_dto.radius_meters,
-                "start_time": request_dto.start_time.isoformat(),
-                "end_time": request_dto.end_time.isoformat()
-            }
+            request_params=request_dto.model_dump(mode="json", by_alias=True)
         )
         self._ev_boy_task_repository.session.add(task)
         await self._ev_boy_task_repository.session.commit()
         return task_id
 
-    async def execute_geo_range_task(self, task_id: str, request_dto: SpotAvgUsageGeoRangeRequestDTOV1):
+    async def execute_queued_task(self, task_id: str):
         from models.entities import SearchStatus
         import repositories.base
-        
+
         try:
             task = await self._ev_boy_task_repository.find_by_id(task_id)
-            if not task:
+            if not task or task.status != SearchStatus.PENDING:
                 return
-            
-            task.status = SearchStatus.PROCESSING
-            await self._ev_boy_task_repository.session.commit()
 
             try:
-                result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
-                task.result_data = result_dto.model_dump(by_alias=True)
-                task.status = SearchStatus.READY
-                await self._ev_boy_task_repository.session.commit()
+                if task.task_type == "GEO_RANGE_USAGE":
+                    request_dto = SpotAvgUsageGeoRangeRequestDTOV1.model_validate(
+                        task.request_params)
+                    await self.execute_geo_range_task(task_id, request_dto)
+                elif task.task_type == "HA_ZONES_USAGE":
+                    request_dto = SpotAvgUsageHAZonesAsyncRequestDTOV1.model_validate(
+                        task.request_params)
+                    await self.execute_ha_zones_task(task_id, request_dto)
+                else:
+                    raise ValueError(f"Unknown task type: {task.task_type}")
             except Exception as e:
                 task.status = SearchStatus.FAILED
                 task.result_data = {"error": str(e)}
                 await self._ev_boy_task_repository.session.commit()
         finally:
-            # Clean up the scoped session for this background task
             await repositories.base.SqlalchemySessionRepository.session.remove()
+
+    async def recover_unfinished_tasks(self):
+        from models.entities import SearchStatus
+        import repositories.base
+
+        try:
+            tasks = await self._ev_boy_task_repository.find_unfinished_tasks()
+            for task in tasks:
+                if task.status == SearchStatus.PROCESSING:
+                    task.status = SearchStatus.PENDING
+            await self._ev_boy_task_repository.session.commit()
+            return tasks
+        finally:
+            await repositories.base.SqlalchemySessionRepository.session.remove()
+
+    async def fail_task(self, task_id: str, message: str):
+        from models.entities import SearchStatus
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if task:
+            task.status = SearchStatus.FAILED
+            task.result_data = {"error": message}
+            await self._ev_boy_task_repository.session.commit()
+
+    async def execute_geo_range_task(self, task_id: str, request_dto: SpotAvgUsageGeoRangeRequestDTOV1):
+        from models.entities import SearchStatus
+
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if not task or task.status != SearchStatus.PENDING:
+            return
+
+        task.status = SearchStatus.PROCESSING
+        await self._ev_boy_task_repository.session.commit()
+
+        try:
+            result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
+            task.result_data = result_dto.model_dump(by_alias=True)
+            task.status = SearchStatus.READY
+            await self._ev_boy_task_repository.session.commit()
+        except Exception as e:
+            task.status = SearchStatus.FAILED
+            task.result_data = {"error": str(e)}
+            await self._ev_boy_task_repository.session.commit()
 
     async def get_active_task(self) -> dict:
         task = await self._ev_boy_task_repository.find_active_task()
@@ -247,10 +281,6 @@ class SpotService():
         return SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
 
     async def create_ha_zones_task(self, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1) -> str:
-        from models.exceptions import BadRequestException
-        active_task = await self._ev_boy_task_repository.find_active_task()
-        if active_task:
-            raise BadRequestException(f"A task is currently running (ID: {active_task.id}). Please cancel it first or wait.")
         import uuid
         from models.entities import EvBoyTask, SearchStatus
         task_id = str(uuid.uuid4())
@@ -267,36 +297,31 @@ class SpotService():
     async def execute_ha_zones_task(self, task_id: str, request_dto: SpotAvgUsageHAZonesAsyncRequestDTOV1):
         from models.entities import SearchStatus
         from constants.ha_zones import HA_ZONES
-        import repositories.base
-        
-        try:
-            task = await self._ev_boy_task_repository.find_by_id(task_id)
-            if not task: return
-            
-            task.status = SearchStatus.PROCESSING
-            await self._ev_boy_task_repository.session.commit()
 
-            try:
-                zones_data = [{
-                    "lat": zone["lat"],
-                    "long": zone["long"],
-                    "zone_id": zone["id"],
-                    "zone_name": zone["name"]
-                } for zone in HA_ZONES]
-                result_dto = await self._find_ha_zone_usages(
-                    zones_data, request_dto.radius_meters,
-                    request_dto.start_time, request_dto.end_time)
-                task.result_data = result_dto.model_dump(by_alias=True)
-                task.status = SearchStatus.READY
-                await self._ev_boy_task_repository.session.commit()
-            except Exception as e:
-                import traceback
-                traceback.print_exc()
-                task.status = SearchStatus.FAILED
-                task.result_data = {"error": str(e)}
-                await self._ev_boy_task_repository.session.commit()
-        finally:
-            await repositories.base.SqlalchemySessionRepository.session.remove()
+        task = await self._ev_boy_task_repository.find_by_id(task_id)
+        if not task or task.status != SearchStatus.PENDING:
+            return
+
+        task.status = SearchStatus.PROCESSING
+        await self._ev_boy_task_repository.session.commit()
+
+        try:
+            zones_data = [{
+                "lat": zone["lat"],
+                "long": zone["long"],
+                "zone_id": zone["id"],
+                "zone_name": zone["name"]
+            } for zone in HA_ZONES]
+            result_dto = await self._find_ha_zone_usages(
+                zones_data, request_dto.radius_meters,
+                request_dto.start_time, request_dto.end_time)
+            task.result_data = result_dto.model_dump(by_alias=True)
+            task.status = SearchStatus.READY
+            await self._ev_boy_task_repository.session.commit()
+        except Exception as e:
+            task.status = SearchStatus.FAILED
+            task.result_data = {"error": str(e)}
+            await self._ev_boy_task_repository.session.commit()
 
     # --- Spot Detail Drilldown Logic ---
     async def get_spot_charger_details(self, request_dto: SpotAvgUsageRequestDTOV1) -> SpotChargerDetailResponseDTOV1:
