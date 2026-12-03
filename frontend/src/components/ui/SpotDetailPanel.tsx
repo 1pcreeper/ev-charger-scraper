@@ -66,7 +66,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
       const snapshot = c.history.find(h => {
          const t = new Date(h.time);
          const timeStr = `${t.getFullYear()}-${(t.getMonth()+1).toString().padStart(2, '0')}-${t.getDate().toString().padStart(2, '0')}`;
-         return timeStr === selectedTime;
+         return timeStr.replaceAll('-', '') === selectedTime.replaceAll('-', '');
       });
 
       if (snapshot && !snapshot.isAvailable) {

@@ -37,9 +37,9 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         radius: 200,
         elevationScale: 400,
         getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
-        getElevationWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] || 0.1,
+        getElevationWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] ?? 0,
         elevationAggregation: 'MEAN',
-        getColorWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] || 0.1,
+        getColorWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] ?? 0,
         colorAggregation: 'MEAN',
         colorRange: [
           [16, 185, 129],  // Emerald-500 (Low usage)
@@ -70,7 +70,7 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
         getFillColor: (d: SpotAvgUsageDTOV1) => {
           if (haSpotIds.includes(d.spotId)) return [59, 130, 246];
-          const usage = d.avgUsageByDaily[selectedTime] || 0;
+          const usage = d.avgUsageByDaily[selectedTime] ?? 0;
           if (usage > 0.8) return [239, 68, 68];
           if (usage > 0.4) return [245, 158, 11];
           return [16, 185, 129];
@@ -117,16 +117,15 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         }}
         getTooltip={({object}) => {
           if (!object) return null;
-          // Deck.gl aggregation layer object:
           if (object.points && object.points.length > 0) {
             const count = object.points.length;
-            const avg = Math.round((object.colorValue || 0) * 100);
-            return `Hexagon Area\\n${count} Chargers\\nAvg Usage: ${avg}%`;
+            const avg = Math.round((object.colorValue ?? 0) * 100);
+            return `Hexagon Area\n${count} Chargers\nAvg Usage: ${avg}%`;
           }
-          // Normal scatterplot object:
-          const usage = Math.round((object.avgUsageByDaily?.[selectedTime] || 0) * 100);
-          const zoneText = object.linkedZoneName ? `\\nZone: ${object.linkedZoneName}` : '';
-          return `[${object.spotId}] ${object.spotName}\\nUsage: ${usage}%${zoneText}`;
+          const dailyUsage = object.avgUsageByDaily?.[selectedTime];
+          const usage = dailyUsage === undefined ? 'No data' : `${Math.round(dailyUsage * 100)}%`;
+          const zoneText = object.linkedZoneName ? `\nZone: ${object.linkedZoneName}` : '';
+          return `[${object.spotId}] ${object.spotName}\nUsage: ${usage}${zoneText}`;
         }}
       >
         {MAPBOX_ACCESS_TOKEN ? (

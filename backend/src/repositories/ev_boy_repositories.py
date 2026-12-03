@@ -63,6 +63,24 @@ class EvBoySpotRepository(AbstractBaseRepository[EvBoySpot]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def find_by_geom_range_multi(self, zones: list, radius_meters: float) -> list:
+        results = []
+        for zone in zones:
+            geom_str = f"POINT({zone['long']} {zone['lat']})"
+            target_point = cast(func.ST_GeomFromText(geom_str, 4326), Geography)
+            model_point = cast(self.model.geom, Geography)
+            stmt = select(self.model).where(
+                func.ST_DWithin(model_point, target_point, radius_meters))
+            result = await self.session.execute(stmt)
+            spots = result.scalars().all()
+            for spot in spots:
+                results.append({
+                    "spot": spot,
+                    "linked_zone_id": zone["zone_id"],
+                    "linked_zone_name": zone["zone_name"]
+                })
+        return results
+
     async def find_by_geom_and_name(self, geom: str, name: str) -> Optional[EvBoySpot]:
         stmt = select(self.model).where(
             func.ST_Equals(self.model.geom, func.ST_GeomFromText(geom, 4326)),
@@ -165,12 +183,47 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
         return result.scalars().first()
 
     async def find_by_charger(self, charger_id: int) -> List[EvBoySearchChargerSnapshot]:
-            """Queries the UNIQUE(charger_id) constraint."""
-            stmt = select(self.model).options(selectinload(self.model.search)).where(
-                self.model.charger_id == charger_id
+        stmt = select(self.model).options(selectinload(self.model.search)).where(
+            self.model.charger_id == charger_id
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
+
+    async def get_daily_usage_by_spot_ids(
+            self, spot_ids: List[int], start_time: datetime,
+            end_time: datetime) -> List[Any]:
+        if not spot_ids:
+            return []
+
+        day = func.to_char(EvBoySearch.search_at, "YYYYMMDD")
+        stmt = (
+            select(
+                EvBoyCharger.spot_id.label("spot_id"),
+                day.label("day"),
+                func.count(self.model.id).label("total_count"),
+                func.count(self.model.id).filter(
+                    self.model.is_available == False
+                ).label("unavailable_count")
             )
-            result = await self.session.execute(stmt)
-            return result.scalars().all()
+            .select_from(self.model)
+            .join(EvBoyCharger, self.model.charger_id == EvBoyCharger.id)
+            .join(EvBoySearch, self.model.search_id == EvBoySearch.id)
+            .where(
+                EvBoyCharger.spot_id.in_(spot_ids),
+                EvBoyCharger.is_active == True,
+                self.model.is_active == True,
+                self.model.is_fake_available_status.is_not(True),
+                EvBoySearch.is_active == True,
+                EvBoySearch.status == SearchStatus.READY,
+                EvBoySearch.search_at >= start_time,
+                EvBoySearch.search_at <= end_time
+            )
+            .group_by(EvBoyCharger.spot_id, day)
+            .order_by(EvBoyCharger.spot_id, day)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.all())
+
 
 class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
     def __init__(self):
@@ -182,8 +235,8 @@ class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
         return list(result.scalars().all())
 
     async def find_active_task(self):
-        from models.entities import SearchStatus
-        stmt = select(self.model).where(self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING]))
+        stmt = select(self.model).where(
+            self.model.status.in_([SearchStatus.PENDING, SearchStatus.PROCESSING]))
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
@@ -191,18 +244,3 @@ class EvBoyTaskRepository(AbstractBaseRepository[EvBoyTask]):
         stmt = select(self.model).where(self.model.id == record_id)
         result = await self.session.execute(stmt)
         return result.scalars().first()
-    async def find_by_geom_range_multi(self, zones: list, radius_meters: float) -> list:
-        # Expects a list of dicts: {"lat": float, "long": float, "zone_id": str, "zone_name": str}
-        # To avoid massive unions, we will loop in python or use a compiled statement
-        # For simplicity and DB safety, we do it via separate queries and merge in service.
-        results = []
-        for z in zones:
-            geom_str = f"POINT({z['long']} {z['lat']})"
-            target_point = cast(func.ST_GeomFromText(geom_str, 4326), Geography)
-            model_point = cast(self.model.geom, Geography)
-            stmt = select(self.model).where(func.ST_DWithin(model_point, target_point, radius_meters))
-            res = await self.session.execute(stmt)
-            spots = res.scalars().all()
-            for s in spots:
-                results.append({"spot": s, "linked_zone_id": z['zone_id'], "linked_zone_name": z['zone_name']})
-        return results

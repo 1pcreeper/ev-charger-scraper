@@ -1,20 +1,13 @@
 from injector import inject
 from repositories.ev_boy_repositories import *
-from models.dto import PowerSpotCreateRequestDTO, PowerSpotCreateResponseDTO
 from typing import List
-from datetime import datetime, timedelta
 from services.data import EVBoySearchDataService
-from models.entities import EvBoySearch, EvBoySearchSpotSnapshot
 from services.data import EVBoyCollectDataService, EVBoyChargerFilteringOption
-from models.bo.evboy import EVBoySpotBOS1, EVBoySearchBOS1
 from models.modifiers import NaiveDateTime
-from utils.formatter import get_response_datetime_str
 from models.dto import SpotAvgUsageRequestDTOV1
 from models.dto import SpotAvgUsageResponseDTOV1
 from models.dto import SpotAvgUsageGeoRangeRequestDTOV1
 from models.dto import SpotAvgUsagesGeoRangeResponseDTOV1
-import os
-import json
 from models.dto.objects import (
     SpotAvgUsageWithZoneDTOV1,
     SpotChargerDetailDTO,
@@ -26,13 +19,7 @@ from models.dto.responses import (
     SpotAvgUsagesMultiGeoResponseDTOV1,
     SpotChargerDetailResponseDTOV1
 )
-from enum import Enum
-import datetime
-from datetime import timedelta
-from datetime import datetime, date
-import types
-import math
-from utils.formatter import datetime_to_ymd_string, get_geom_str
+from utils.formatter import get_geom_str
 
 class SpotService():
     @inject
@@ -68,13 +55,12 @@ class SpotService():
         })
 
     async def find_avg_usage_in_ev_boy_by_geo_range(self,request_dto:SpotAvgUsageGeoRangeRequestDTOV1) -> SpotAvgUsagesGeoRangeResponseDTOV1:
-        print("Begin find spots near by according to geo")
         geom = get_geom_str(request_dto.long,request_dto.lat)
-        spots = await self._ev_boy_spot_repository.find_by_geom_range(geom,request_dto.radius_meters)
-        spot_avgs = []
-        for spot in spots:
-            spot_avgs.append(await self._find_avg_usage("ev-boy",spot.id,request_dto.start_time,request_dto.end_time))
-        
+        spots = await self._ev_boy_spot_repository.find_by_geom_range(
+            geom, request_dto.radius_meters)
+        spot_avgs = await self._find_avg_usages(
+            spots, request_dto.start_time, request_dto.end_time)
+
         return SpotAvgUsagesGeoRangeResponseDTOV1(**{
             "searchLong": request_dto.long,
             "searchLat": request_dto.lat,
@@ -83,54 +69,30 @@ class SpotService():
 
     async def _find_avg_usage(self,platform:str,spot_id:int,start_time:NaiveDateTime,end_time:NaiveDateTime) -> SpotAvgUsageDTOV1:
         if platform == "ev-boy":
-            print("Begin find average usage of charger daily")
-            spot  = await self._ev_boy_spot_repository.find_by_id(record_id=spot_id)
-            chargers = await self._ev_boy_charger_repository.find_by_spot_id(spot_id=spot.id)
-            charger_usages = {}
-            for charger in chargers:
-                charger_snaps = await self._ev_boy_search_charger_snapshot_repository.find_by_charger(charger_id=charger.id)
-                date_usages = {}
-                for snap in charger_snaps:
-                    if snap.is_fake_available_status is True or snap.is_active is False:
-                        continue
-                    if snap.is_available is False:
-                        key = datetime_to_ymd_string(snap.search.search_at)
-                        date_usages.setdefault(key,0)
-                        date_usages[key] = date_usages.get(key,0)+1
-                charger_usages[charger.id]=date_usages
-            print("Begin to calculate average usage of charger daily")
-            date_i : datetime = start_time.date()
-            date_usage_aggregated :dict = dict()
-            while date_i <= end_time.date():
-                for charger_id,charger_usage_count in charger_usages.items():
-                    date_j = datetime_to_ymd_string(date_i)
-                    for day,usage in charger_usage_count.items():
-                        if day == date_j:
-                            date_usage_aggregated.setdefault(day,[])
-                            new_date_avg_val:list = date_usage_aggregated.get(day)
-                            new_date_avg_val.append(usage)
-                            date_usage_aggregated[day]=new_date_avg_val
-                date_i = date_i + timedelta(days=1)
-    
-            avg_usage_by_daily = dict()
-    
-            if len(date_usage_aggregated.values())!=0 :
-                avg_usage_in_days = dict()
-                for day,cha in date_usage_aggregated.items():
-                    print(day,cha)
-                    avg_usage_in_days[day] = round(sum(cha)/len(cha),2)
-                avg_usage_by_daily=avg_usage_in_days
+            spot = await self._ev_boy_spot_repository.find_by_id(record_id=spot_id)
+            spot_avgs = await self._find_avg_usages([spot], start_time, end_time)
+            return spot_avgs[0]
 
-            [long,lat] = self._ev_boy_spot_repository.get_long_lat(spot=spot)
-            return SpotAvgUsageDTOV1(
-                **{
-                    "spotId": spot.id,
-                    "spotName": spot.name,
-                    "long": long,
-                    "lat": lat,
-                    "avgUsageByDaily": avg_usage_by_daily
-                }
-            )
+    async def _find_avg_usages(self, spots, start_time: NaiveDateTime,
+                               end_time: NaiveDateTime) -> List[SpotAvgUsageDTOV1]:
+        usage_rows = await self._ev_boy_search_charger_snapshot_repository.get_daily_usage_by_spot_ids(
+            [spot.id for spot in spots], start_time, end_time)
+        usage_by_spot = {spot.id: {} for spot in spots}
+        for row in usage_rows:
+            usage_by_spot[row.spot_id][row.day] = round(
+                row.unavailable_count / row.total_count, 4)
+
+        spot_avgs = []
+        for spot in spots:
+            long, lat = self._ev_boy_spot_repository.get_long_lat(spot=spot)
+            spot_avgs.append(SpotAvgUsageDTOV1(**{
+                "spotId": spot.id,
+                "spotName": spot.name,
+                "long": long,
+                "lat": lat,
+                "avgUsageByDaily": usage_by_spot[spot.id]
+            }))
+        return spot_avgs
             
     async def create_geo_range_task(self, request_dto: SpotAvgUsageGeoRangeRequestDTOV1) -> str:
         from models.exceptions import BadRequestException
@@ -169,16 +131,13 @@ class SpotService():
             await self._ev_boy_task_repository.session.commit()
 
             try:
-                # Reusing the existing function to calculate
                 result_dto = await self.find_avg_usage_in_ev_boy_by_geo_range(request_dto)
-                
-                # Serialize the result DTO to dict for JSONB
                 task.result_data = result_dto.model_dump(by_alias=True)
                 task.status = SearchStatus.READY
                 await self._ev_boy_task_repository.session.commit()
             except Exception as e:
-                print(f"Task {task_id} failed: {e}")
                 task.status = SearchStatus.FAILED
+                task.result_data = {"error": str(e)}
                 await self._ev_boy_task_repository.session.commit()
         finally:
             # Clean up the scoped session for this background task
@@ -225,22 +184,37 @@ class SpotService():
             task.result_data = {"error": "Canceled by user"}
             await self._ev_boy_task_repository.session.commit()
 
-    # --- HA Multi Zone Logic ---\
+    # --- HA Multi Zone Logic ---
     async def find_ha_zones(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> SpotAvgUsagesMultiGeoResponseDTOV1:
-        zones_data = [{"lat": z.lat, "long": z.long, "zone_id": z.id, "zone_name": z.id} for z in request_dto.zones]
-        spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
-        
-        # Deduplicate spots
+        zones_data = [{
+            "lat": zone.lat,
+            "long": zone.long,
+            "zone_id": zone.id,
+            "zone_name": zone.id
+        } for zone in request_dto.zones]
+        return await self._find_ha_zone_usages(
+            zones_data, request_dto.radius_meters,
+            request_dto.start_time, request_dto.end_time)
+
+    async def _find_ha_zone_usages(
+            self, zones_data, radius_meters: float, start_time: NaiveDateTime,
+            end_time: NaiveDateTime) -> SpotAvgUsagesMultiGeoResponseDTOV1:
+        spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(
+            zones_data, radius_meters)
         unique_spots_map = {}
         for item in spot_zone_mappings:
             spot = item["spot"]
             if spot.id not in unique_spots_map:
                 unique_spots_map[spot.id] = item
 
+        avg_usage_dtos = await self._find_avg_usages(
+            [item["spot"] for item in unique_spots_map.values()],
+            start_time, end_time)
+        avg_usage_by_spot = {dto.spot_id: dto for dto in avg_usage_dtos}
         spot_avgs = []
         for spot_id, item in unique_spots_map.items():
             spot = item["spot"]
-            avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
+            avg_usage_dto = avg_usage_by_spot[spot_id]
             spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
                 "spotId": spot.id,
                 "spotName": spot.name,
@@ -283,39 +257,23 @@ class SpotService():
             await self._ev_boy_task_repository.session.commit()
 
             try:
-                zones_data = [{"lat": z["lat"], "long": z["long"], "zone_id": z["id"], "zone_name": z["name"]} for z in HA_ZONES]
-                spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
-                
-                # Deduplicate spots (a spot might be within range of two different HA zones)
-                unique_spots_map = {}
-                for item in spot_zone_mappings:
-                    spot = item["spot"]
-                    if spot.id not in unique_spots_map:
-                        unique_spots_map[spot.id] = item
-
-                spot_avgs = []
-                for spot_id, item in unique_spots_map.items():
-                    spot = item["spot"]
-                    avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
-                    spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
-                        "spotId": spot.id,
-                        "spotName": spot.name,
-                        "long": avg_usage_dto.long,
-                        "lat": avg_usage_dto.lat,
-                        "avgUsageByDaily": avg_usage_dto.avg_usage_by_daily,
-                        "linkedZoneId": item["linked_zone_id"],
-                        "linkedZoneName": item["linked_zone_name"]
-                    }))
-                
-                result_dto = SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
+                zones_data = [{
+                    "lat": zone["lat"],
+                    "long": zone["long"],
+                    "zone_id": zone["id"],
+                    "zone_name": zone["name"]
+                } for zone in HA_ZONES]
+                result_dto = await self._find_ha_zone_usages(
+                    zones_data, request_dto.radius_meters,
+                    request_dto.start_time, request_dto.end_time)
                 task.result_data = result_dto.model_dump(by_alias=True)
                 task.status = SearchStatus.READY
                 await self._ev_boy_task_repository.session.commit()
             except Exception as e:
                 import traceback
                 traceback.print_exc()
-                print(f"HA Zones Task {task_id} failed: {e}")
                 task.status = SearchStatus.FAILED
+                task.result_data = {"error": str(e)}
                 await self._ev_boy_task_repository.session.commit()
         finally:
             await repositories.base.SqlalchemySessionRepository.session.remove()

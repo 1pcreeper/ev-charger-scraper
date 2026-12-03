@@ -8,9 +8,10 @@ import { useSingleSpot } from '../hooks/useSingleSpot';
 import type { SpotAvgUsageDTOV1 } from '../types/api';
 import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar, MapPin } from 'lucide-react';
 import { saveHistory } from '../utils/db';
-import { HA_ZONES, getDistance } from '../config/haZones';
-
-const formatForInput = (d: Date) => d.toISOString().slice(0, 16);
+const formatForInput = (d: Date) => {
+  const pad = (value: number) => value.toString().padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 export default function MapDashboard() {
   const { data, setData, loading, error, setError, fetchSpots, taskStatus, checkActiveTask } = useGeoRangeSpots();
@@ -64,13 +65,13 @@ export default function MapDashboard() {
     // For HA, we don't need pickedCoords, so just pass zeros to bypass type issues 
     // (the hook ignores them when isHA=true)
     const result = await fetchSpots({
-      long: pickedCoords?.long || 0,
-      lat: pickedCoords?.lat || 0,
+      long: pickedCoords?.long ?? 0,
+      lat: pickedCoords?.lat ?? 0,
       radiusMeters,
-      startTime: new Date(startTime).toISOString(),
-      endTime: new Date(endTime).toISOString()
+      startTime,
+      endTime
     }, isHA);
-    
+
     if (result.success && result.data) {
       await saveHistory('latest-geo', result.data);
     }
@@ -79,11 +80,12 @@ export default function MapDashboard() {
   const handleSingleSpotFetch = async (spotId: number) => {
     const spot = await fetchSingleSpot({
       spotId,
-      startTime: new Date(startTime).toISOString(),
-      endTime: new Date(endTime).toISOString()
+      startTime,
+      endTime
     });
     if (spot) {
-      setData([spot]); 
+      setShowHA(false);
+      setData([spot]);
       setSelectedSpot(spot);
       setIsSidebarOpen(false);
     }
@@ -97,25 +99,28 @@ export default function MapDashboard() {
     }
   };
 
-  const haSpots = data.filter(spot => {
-    if (!showHA) return false;
-    return HA_ZONES.some(zone => getDistance(spot.lat, spot.long, zone.lat, zone.long) < 500);
-  });
+  const haSpots = showHA
+    ? data.filter(spot => 'linkedZoneId' in spot)
+    : [];
 
   const availableTimes = useMemo(() => {
-    if (!data || data.length === 0) {
-      return [new Date().toISOString().split('T')[0]];
-    }
-    const keys = Object.keys(data[0].avgUsageByDaily).sort();
-    return keys.length > 1 ? keys : (keys.length === 1 ? keys : [new Date().toISOString().split('T')[0]]);
-  }, [data]);
+    const dates = new Set<string>();
+    data.forEach(spot => {
+      Object.keys(spot.avgUsageByDaily).forEach(date => dates.add(date));
+    });
+    return dates.size > 0
+      ? Array.from(dates).sort()
+      : [startTime.slice(0, 10)];
+  }, [data, startTime]);
 
   const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
   const selectedTime = availableTimes[currentTimeIndex];
 
-  // Nicer Date format for Scrubber: DD/MM HH:mm
   const formatSelectedTime = (isoOrTime: string) => {
     try {
+      if (/^\d{8}$/.test(isoOrTime)) {
+        return `${isoOrTime.slice(6, 8)}/${isoOrTime.slice(4, 6)}/${isoOrTime.slice(0, 4)}`;
+      }
       if (isoOrTime.includes('T')) {
         const d = new Date(isoOrTime);
         return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth()+1).toString().padStart(2, '0')} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
@@ -212,19 +217,23 @@ export default function MapDashboard() {
         pickedCoords={pickedCoords}
       />
 
-      <SpotDetailPanel 
-        spot={selectedSpot} 
-        onClose={() => setSelectedSpot(null)} 
+      <SpotDetailPanel
+        spot={selectedSpot}
+        onClose={() => setSelectedSpot(null)}
         selectedTime={selectedTime}
-        startTime={new Date(startTime).toISOString()}
-        endTime={new Date(endTime).toISOString()}
+        startTime={startTime}
+        endTime={endTime}
       />
 
-      <DashboardModal 
-        isOpen={isDashboardOpen} 
-        onClose={() => setIsDashboardOpen(false)} 
+      <DashboardModal
+        isOpen={isDashboardOpen}
+        onClose={() => setIsDashboardOpen(false)}
         onOpenSidebar={() => { setIsDashboardOpen(false); setIsSidebarOpen(true); }}
-        onLoadHistory={(cachedData) => { setData(cachedData); setError(null); }}
+        onLoadHistory={(cachedData) => {
+          setData(cachedData);
+          setShowHA(cachedData.some(spot => 'linkedZoneId' in spot));
+          setError(null);
+        }}
       />
 
       {/* Time Scrubber overlay */}
