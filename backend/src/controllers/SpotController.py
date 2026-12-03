@@ -68,8 +68,7 @@ class SpotController:
             asyncio.create_task(self.spot_service.execute_ha_zones_task(task_id, request_dto))
             return success({"taskId": task_id, "status": "PENDING"})
         except Exception as e:
-            import traceback
-            traceback.print_exc()
+            print(f"Exception in find_ha_zones_async: {e}")
             raise e
 
     @spot_router.post("/spot/ev-boy/spot-detail", response_model=APIBaseResponseDTO[SpotChargerDetailResponseDTOV1])

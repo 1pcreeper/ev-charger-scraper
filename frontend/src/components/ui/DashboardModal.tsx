@@ -71,13 +71,13 @@ export default function DashboardModal({ isOpen, onClose, onOpenSidebar, onLoadH
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         
-        <div className="p-6 border-b border-neutral-800 flex justify-between items-center bg-neutral-900/50">
+        <div className="p-6 border-b border-white/10 flex justify-between items-center bg-slate-900/50">
           <div className="flex items-center gap-4">
             {view === 'tasks' && (
-              <button onClick={() => setView('menu')} className="text-neutral-400 hover:text-white transition text-sm flex items-center gap-1 font-bold bg-neutral-800 px-3 py-1 rounded">
+              <button onClick={() => setView('menu')} className="text-neutral-400 hover:text-white transition text-sm flex items-center gap-1 font-bold bg-slate-800 px-3 py-1 rounded">
                 ← Back
               </button>
             )}
@@ -85,7 +85,7 @@ export default function DashboardModal({ isOpen, onClose, onOpenSidebar, onLoadH
               {view === 'menu' ? 'Data Source' : 'Task History'}
             </h2>
           </div>
-          <button onClick={onClose} className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-full transition">
+          <button onClick={onClose} className="p-2 text-neutral-400 hover:text-white hover:bg-white/10 rounded-full transition">
             <X size={24} />
           </button>
         </div>

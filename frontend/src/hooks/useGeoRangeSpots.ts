@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { apiClient } from '../api/client';
 import type { APIBaseResponse } from '../api/client';
-import type { SpotAvgUsageGeoRangeRequestDTOV1, SpotAvgUsagesMultiGeoResponseDTOV1 } from '../types/api';
+import type { SpotAvgUsageGeoRangeRequestDTOV1 } from '../types/api';
 
 export function useGeoRangeSpots() {
   const [loading, setLoading] = useState(false);
@@ -9,7 +9,7 @@ export function useGeoRangeSpots() {
   const [data, setData] = useState<any[]>([]);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
-  const pollTask = useCallback(async (taskId: string, isHA: boolean) => {
+  const pollTask = useCallback(async (taskId: string) => {
     let isDone = false;
     let finalData: any[] = [];
     setLoading(true);
@@ -51,8 +51,7 @@ export function useGeoRangeSpots() {
        if (res.data.success && res.data.data.taskId) {
            const task = res.data.data;
            if (task.status === 'PENDING' || task.status === 'PROCESSING') {
-               const isHA = task.taskType === 'HA_ZONES_USAGE';
-               pollTask(task.taskId, isHA);
+               pollTask(task.taskId);
            }
        }
     } catch(e) {}
@@ -76,7 +75,7 @@ export function useGeoRangeSpots() {
         if (!submitResponse.data.success) throw new Error(submitResponse.data.message || 'Failed to submit HA task');
         
         const taskId = submitResponse.data.data.taskId;
-        return await pollTask(taskId, isHA);
+        return await pollTask(taskId);
       } else {
         // Normal Single Geo Range
         const submitResponse = await apiClient.post<APIBaseResponse<{taskId: string, status: string}>>(
@@ -87,7 +86,7 @@ export function useGeoRangeSpots() {
         if (!submitResponse.data.success) throw new Error(submitResponse.data.message || 'Failed to submit task');
 
         const taskId = submitResponse.data.data.taskId;
-        return await pollTask(taskId, isHA);
+        return await pollTask(taskId);
       }
     } catch (err: any) {
       const errorMsg = err.response?.data?.message || err.message || 'Network error occurred';

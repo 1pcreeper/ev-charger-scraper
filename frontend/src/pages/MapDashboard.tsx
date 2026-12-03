@@ -32,6 +32,19 @@ export default function MapDashboard() {
   const [isDashboardOpen, setIsDashboardOpen] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
+  // Sync states so they don't overlap visually
+  useEffect(() => {
+    if (isSidebarOpen) {
+       setIsDashboardOpen(false);
+    }
+  }, [isSidebarOpen]);
+  
+  useEffect(() => {
+    if (isDashboardOpen) {
+       setIsSidebarOpen(false);
+    }
+  }, [isDashboardOpen]);
+
     // Map Picking State
     const [isMapPicking, setIsMapPicking] = useState(false);
     const [pickedCoords, setPickedCoords] = useState<{lat: number, long: number} | null>(null);
@@ -94,7 +107,7 @@ export default function MapDashboard() {
       return [new Date().toISOString().split('T')[0]];
     }
     const keys = Object.keys(data[0].avgUsageByDaily).sort();
-    return keys.length > 0 ? keys : [new Date().toISOString().split('T')[0]];
+    return keys.length > 1 ? keys : (keys.length === 1 ? keys : [new Date().toISOString().split('T')[0]]);
   }, [data]);
 
   const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
@@ -210,12 +223,12 @@ export default function MapDashboard() {
       <DashboardModal 
         isOpen={isDashboardOpen} 
         onClose={() => setIsDashboardOpen(false)} 
-        onOpenSidebar={() => setIsSidebarOpen(true)}
+        onOpenSidebar={() => { setIsDashboardOpen(false); setIsSidebarOpen(true); }}
         onLoadHistory={(cachedData) => { setData(cachedData); setError(null); }}
       />
 
       {/* Time Scrubber overlay */}
-      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/60 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-10 shadow-2xl text-white transition-opacity ${selectedSpot || isDashboardOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/60 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-10 shadow-2xl text-white transition-opacity ${selectedSpot || (isDashboardOpen && !isSidebarOpen) ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
         
         {/* Date Time Configuration */}
         <div className="flex gap-4 mb-5 pb-5 border-b border-white/10">
@@ -235,9 +248,13 @@ export default function MapDashboard() {
           <span className="text-2xl font-black text-emerald-400 tracking-tight">{formatSelectedTime(selectedTime)}</span>
         </div>
         <input 
-          type="range" min={0} max={availableTimes.length - 1} value={currentTimeIndex} 
+          type="range" 
+          min={0} 
+          max={Math.max(0, availableTimes.length - 1)} 
+          step={1}
+          value={currentTimeIndex} 
           onChange={(e) => setTimeIndex(Number(e.target.value))}
-          className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400 outline-none"
+          className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400 outline-none pointer-events-auto"
         />
         <div className="flex justify-between mt-3 text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
           <span>{formatSelectedTime(availableTimes[0])}</span>
