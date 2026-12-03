@@ -4,11 +4,13 @@ import typing
 
 class ChargerTypeDailyUsageDTOV1(pydantic.BaseModel):
     avg_usage: float = pydantic.Field(alias="avgUsage")
+    avg_in_use: float = pydantic.Field(alias="avgInUse")
     charging_kw: float = pydantic.Field(alias="chargingKw")
 
 
 class DailyChargingUsageDTOV1(pydantic.BaseModel):
     avg_usage: float = pydantic.Field(alias="avgUsage")
+    avg_in_use: float = pydantic.Field(alias="avgInUse")
     total_charging_kw: float = pydantic.Field(alias="totalChargingKw")
     charger_types: dict[str, ChargerTypeDailyUsageDTOV1] = pydantic.Field(
         alias="chargerTypes")

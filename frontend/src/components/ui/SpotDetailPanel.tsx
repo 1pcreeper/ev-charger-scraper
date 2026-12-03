@@ -4,6 +4,8 @@ import type { SpotAvgUsageDTOV1, SpotChargerDetailDTO } from '../../types/api';
 import { X, Zap, RotateCw } from 'lucide-react';
 import { useSpotDetail } from '../../hooks/useSpotDetail';
 import { formatUsageDate, getDailyUsage } from '../../utils/usage';
+import UsageMetricSwitch from './UsageMetricSwitch';
+import type { UsageMetric } from './UsageMetricSwitch';
 
 const CHARGER_TYPE_COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f87171', '#a78bfa'];
 
@@ -31,40 +33,6 @@ interface ChargerGroup {
   powerKw: number | null;
 }
 
-type ChartMetric = 'chargingKw' | 'inUse';
-
-interface ChartMetricSwitchProps {
-  value: ChartMetric;
-  onChange: (metric: ChartMetric) => void;
-}
-
-function ChartMetricSwitch({ value, onChange }: ChartMetricSwitchProps) {
-  const options: { value: ChartMetric; label: string }[] = [
-    { value: 'chargingKw', label: 'Charging kW' },
-    { value: 'inUse', label: 'Chargers in use' }
-  ];
-
-  return (
-    <div className="flex rounded-lg bg-slate-950/70 p-1 border border-white/10" role="group" aria-label="Chart metric">
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
-            value === option.value
-              ? 'bg-emerald-400 text-slate-950'
-              : 'text-neutral-400 hover:text-white hover:bg-white/10'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 interface SpotDetailPanelProps {
   spot: SpotAvgUsageDTOV1 | null;
   onClose: () => void;
@@ -78,8 +46,8 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   
   // Drill-down state
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
-  const [dailyMetric, setDailyMetric] = useState<ChartMetric>('chargingKw');
-  const [groupMetric, setGroupMetric] = useState<ChartMetric>('chargingKw');
+  const [dailyMetric, setDailyMetric] = useState<UsageMetric>('chargingKw');
+  const [groupMetric, setGroupMetric] = useState<UsageMetric>('chargingKw');
 
   useEffect(() => {
     if (spot) {
@@ -97,8 +65,11 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   // Render Loading / Error
   if (loading) {
     return (
-      <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-slate-900/60 backdrop-blur-xl border-l border-white/10 p-6 z-20 text-white flex items-center justify-center">
-        <RotateCw size={32} className="animate-spin text-emerald-400" />
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+        <div className="bg-slate-900 border border-white/10 rounded-2xl px-10 py-8 shadow-2xl flex flex-col items-center text-white">
+          <RotateCw size={36} className="animate-spin text-emerald-400" />
+          <p className="mt-4 text-sm font-medium text-neutral-300">Loading charger details...</p>
+        </div>
       </div>
     );
   }
@@ -113,26 +84,12 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   }
 
   const selectedDailyUsage = getDailyUsage(spot, selectedTime);
+  const isHourly = /^\d{10}$/.test(selectedTime);
   const chargerTypes = Array.from(new Set(
     Object.keys(spot.avgUsageByDaily).flatMap(date =>
       Object.keys(getDailyUsage(spot, date)?.chargerTypes ?? {})
     )
   )).sort();
-  const chargerTypeStats: Record<string, { powers: number[]; count: number }> = {};
-  detailData?.chargers.forEach(charger => {
-    const type = getChargerType(charger);
-    if (!chargerTypeStats[type]) {
-      chargerTypeStats[type] = { powers: [], count: 0 };
-    }
-    chargerTypeStats[type].count += 1;
-    if (hasPowerData(charger) && !chargerTypeStats[type].powers.includes(charger.powerKw)) {
-      chargerTypeStats[type].powers.push(charger.powerKw);
-    }
-  });
-  const formatChargerTypeLabel = (type: string) => {
-    const powers = chargerTypeStats[type]?.powers.sort((a, b) => a - b) ?? [];
-    return powers.length > 0 ? `${powers.join(' / ')}kW ${type}` : type;
-  };
   const dailyChargingData = Object.keys(spot.avgUsageByDaily).sort().map(date => {
     const dailyUsage = getDailyUsage(spot, date);
     const row: Record<string, string | number> = { date: formatUsageDate(date) };
@@ -140,7 +97,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
       const typeUsage = dailyUsage?.chargerTypes[type];
       row[type] = dailyMetric === 'chargingKw'
         ? typeUsage?.chargingKw ?? 0
-        : (typeUsage?.avgUsage ?? 0) * (chargerTypeStats[type]?.count ?? 0);
+        : typeUsage?.avgInUse ?? 0;
     });
     return row;
   });
@@ -231,13 +188,13 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
               <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
                 <div>
                   <h3 className="text-xs font-bold text-neutral-500 uppercase tracking-widest">
-                    Daily Charging by Charger Type
+                    {isHourly ? 'Hourly' : 'Daily'} Charging by Charger Type
                   </h3>
                   <p className="text-xs text-neutral-400 mt-2">
-                    Average charging power and in-use charger count by type
+                    Average charging power and in-use charger count by power and type
                   </p>
                 </div>
-                <ChartMetricSwitch value={dailyMetric} onChange={setDailyMetric} />
+                <UsageMetricSwitch value={dailyMetric} onChange={setDailyMetric} />
               </div>
               {selectedDailyUsage ? (
                 <>
@@ -247,7 +204,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                       <strong className="text-white ml-2">
                         {dailyMetric === 'chargingKw'
                           ? `${selectedDailyUsage.totalChargingKw.toFixed(1)} kW`
-                          : `${(selectedDailyUsage.avgUsage * (detailData?.chargers.length ?? 0)).toFixed(1)} chargers in use`}
+                          : `${selectedDailyUsage.avgInUse.toFixed(1)} chargers in use`}
                       </strong>
                     </span>
                     <span className="text-neutral-400">
@@ -277,7 +234,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                                 key={type}
                                 type="monotone"
                                 dataKey={type}
-                                name={formatChargerTypeLabel(type)}
+                                name={type}
                                 stroke={CHARGER_TYPE_COLORS[index % CHARGER_TYPE_COLORS.length]}
                                 strokeWidth={2}
                                 dot={true}
@@ -289,10 +246,10 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {chargerTypes.map((type, index) => {
                           const typeUsage = selectedDailyUsage.chargerTypes[type];
-                          const averageInUse = (typeUsage?.avgUsage ?? 0) * (chargerTypeStats[type]?.count ?? 0);
+                          const averageInUse = typeUsage?.avgInUse ?? 0;
                           return (
                             <div key={type} className="bg-slate-800/40 border border-white/10 rounded-lg p-4">
-                              <p className="font-bold" style={{ color: CHARGER_TYPE_COLORS[index % CHARGER_TYPE_COLORS.length] }}>{formatChargerTypeLabel(type)}</p>
+                              <p className="font-bold" style={{ color: CHARGER_TYPE_COLORS[index % CHARGER_TYPE_COLORS.length] }}>{type}</p>
                               <p className="text-xl font-black text-white mt-2">
                                 {dailyMetric === 'chargingKw'
                                   ? `${(typeUsage?.chargingKw ?? 0).toFixed(1)} kW`
@@ -373,7 +330,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                 </h3>
                 <p className="text-xs text-neutral-400 mt-2">Daily average for this hardware group</p>
               </div>
-              <ChartMetricSwitch value={groupMetric} onChange={setGroupMetric} />
+              <UsageMetricSwitch value={groupMetric} onChange={setGroupMetric} />
             </div>
             <div className="flex-1 min-h-[300px] w-full -ml-4">
               <ResponsiveContainer width="100%" height="100%">

@@ -48,7 +48,8 @@ class SpotService():
 
     async def find_avg_usage_in_ev_boy(self,request_dto:SpotAvgUsageRequestDTOV1) -> SpotAvgUsageResponseDTOV1:
         spot: SpotAvgUsageDTOV1 = await self._find_avg_usage(
-            "ev-boy",request_dto.spot_id,request_dto.start_time,request_dto.end_time
+            "ev-boy",request_dto.spot_id,request_dto.start_time,request_dto.end_time,
+            request_dto.time_unit
         )
         return SpotAvgUsageResponseDTOV1(**{
             "spot": spot
@@ -59,7 +60,8 @@ class SpotService():
         spots = await self._ev_boy_spot_repository.find_by_geom_range(
             geom, request_dto.radius_meters)
         spot_avgs = await self._find_avg_usages(
-            spots, request_dto.start_time, request_dto.end_time)
+            spots, request_dto.start_time, request_dto.end_time,
+            request_dto.time_unit)
 
         return SpotAvgUsagesGeoRangeResponseDTOV1(**{
             "searchLong": request_dto.long,
@@ -67,37 +69,45 @@ class SpotService():
             "spots": spot_avgs
         })
 
-    async def _find_avg_usage(self,platform:str,spot_id:int,start_time:NaiveDateTime,end_time:NaiveDateTime) -> SpotAvgUsageDTOV1:
+    async def _find_avg_usage(self,platform:str,spot_id:int,start_time:NaiveDateTime,end_time:NaiveDateTime,time_unit:str="day") -> SpotAvgUsageDTOV1:
         if platform == "ev-boy":
             spot = await self._ev_boy_spot_repository.find_by_id(record_id=spot_id)
-            spot_avgs = await self._find_avg_usages([spot], start_time, end_time)
+            spot_avgs = await self._find_avg_usages([spot], start_time, end_time, time_unit)
             return spot_avgs[0]
 
     async def _find_avg_usages(self, spots, start_time: NaiveDateTime,
-                               end_time: NaiveDateTime) -> List[SpotAvgUsageDTOV1]:
-        usage_rows = await self._ev_boy_search_charger_snapshot_repository.get_daily_usage_by_spot_ids(
-            [spot.id for spot in spots], start_time, end_time)
+                               end_time: NaiveDateTime, time_unit: str = "day") -> List[SpotAvgUsageDTOV1]:
+        usage_rows = await self._ev_boy_search_charger_snapshot_repository.get_usage_by_spot_ids(
+            [spot.id for spot in spots], start_time, end_time, time_unit)
         usage_by_spot = {spot.id: {} for spot in spots}
         for row in usage_rows:
-            usage_by_spot[row.spot_id].setdefault(row.day, []).append(row)
+            usage_by_spot[row.spot_id].setdefault(row.period, []).append(row)
 
         spot_avgs = []
         for spot in spots:
-            daily_usages = {}
-            for day, rows in usage_by_spot[spot.id].items():
+            period_usages = {}
+            for period, rows in usage_by_spot[spot.id].items():
                 charger_types = {}
                 for row in rows:
-                    charger_types[row.charger_type] = {
+                    power_kw = float(row.power_kw) if row.power_kw is not None else None
+                    type_label = f"{power_kw:g}kW {row.charger_type}" \
+                        if power_kw and power_kw > 0 else row.charger_type
+                    charger_types[type_label] = {
                         "avgUsage": round(
                             row.unavailable_count / row.total_count, 4),
+                        "avgInUse": round(
+                            row.unavailable_count / row.search_count, 4),
                         "chargingKw": round(
                             float(row.charging_power_sum or 0) /
                             row.search_count, 2)
                     }
-                daily_usages[day] = {
+                period_usages[period] = {
                     "avgUsage": round(
                         sum(row.unavailable_count for row in rows) /
                         sum(row.total_count for row in rows), 4),
+                    "avgInUse": round(sum(
+                        usage["avgInUse"] for usage in charger_types.values()
+                    ), 4),
                     "totalChargingKw": round(sum(
                         usage["chargingKw"] for usage in charger_types.values()
                     ), 2),
@@ -110,7 +120,7 @@ class SpotService():
                 "spotName": spot.name,
                 "long": long,
                 "lat": lat,
-                "avgUsageByDaily": daily_usages
+                "avgUsageByDaily": period_usages
             }))
         return spot_avgs
             
@@ -248,11 +258,11 @@ class SpotService():
         } for zone in request_dto.zones]
         return await self._find_ha_zone_usages(
             zones_data, request_dto.radius_meters,
-            request_dto.start_time, request_dto.end_time)
+            request_dto.start_time, request_dto.end_time, request_dto.time_unit)
 
     async def _find_ha_zone_usages(
             self, zones_data, radius_meters: float, start_time: NaiveDateTime,
-            end_time: NaiveDateTime) -> SpotAvgUsagesMultiGeoResponseDTOV1:
+            end_time: NaiveDateTime, time_unit: str = "day") -> SpotAvgUsagesMultiGeoResponseDTOV1:
         spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(
             zones_data, radius_meters)
         unique_spots_map = {}
@@ -263,7 +273,7 @@ class SpotService():
 
         avg_usage_dtos = await self._find_avg_usages(
             [item["spot"] for item in unique_spots_map.values()],
-            start_time, end_time)
+            start_time, end_time, time_unit)
         avg_usage_by_spot = {dto.spot_id: dto for dto in avg_usage_dtos}
         spot_avgs = []
         for spot_id, item in unique_spots_map.items():
@@ -314,7 +324,7 @@ class SpotService():
             } for zone in HA_ZONES]
             result_dto = await self._find_ha_zone_usages(
                 zones_data, request_dto.radius_meters,
-                request_dto.start_time, request_dto.end_time)
+                request_dto.start_time, request_dto.end_time, request_dto.time_unit)
             task.result_data = result_dto.model_dump(by_alias=True)
             task.status = SearchStatus.READY
             await self._ev_boy_task_repository.session.commit()
@@ -338,8 +348,16 @@ class SpotService():
             valid_snaps.sort(key=lambda s: s.search.search_at)
             
             history = []
-            latest_kw = 0
-            latest_type = "Unknown"
+            latest_power_snapshot = max(
+                (s for s in snaps if s.charging_power_kw),
+                key=lambda s: s.search.search_at, default=None)
+            latest_type_snapshot = max(
+                (s for s in snaps if s.charger_type),
+                key=lambda s: s.search.search_at, default=None)
+            latest_kw = float(latest_power_snapshot.charging_power_kw) \
+                if latest_power_snapshot else 0
+            latest_type = latest_type_snapshot.charger_type \
+                if latest_type_snapshot else "Unknown"
             
             for s in valid_snaps:
                 history.append(ChargerHistorySnapshot(

@@ -1,10 +1,14 @@
+export type TimeUnit = 'day' | 'hour';
+
 export interface ChargerTypeDailyUsage {
   avgUsage: number;
+  avgInUse: number;
   chargingKw: number;
 }
 
 export interface DailyChargingUsage {
   avgUsage: number;
+  avgInUse: number;
   totalChargingKw: number;
   chargerTypes: Record<string, ChargerTypeDailyUsage>;
 }
@@ -52,12 +56,14 @@ export interface SpotAvgUsageGeoRangeRequestDTOV1 {
   radiusMeters: number;
   startTime: string; // ISO datetime
   endTime: string; // ISO datetime
+  timeUnit: TimeUnit;
 }
 
 export interface SpotAvgUsageRequestDTOV1 {
   spotId: number;
   startTime: string;
   endTime: string;
+  timeUnit?: TimeUnit;
 }
 
 export interface SpotAvgUsageResponseDTOV1 {

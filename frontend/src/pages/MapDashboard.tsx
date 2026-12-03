@@ -5,7 +5,7 @@ import DashboardModal from '../components/ui/DashboardModal';
 import SidebarNav from '../components/ui/SidebarNav';
 import { useGeoRangeSpots } from '../hooks/useGeoRangeSpots';
 import { useSingleSpot } from '../hooks/useSingleSpot';
-import type { SpotAvgUsageDTOV1 } from '../types/api';
+import type { SpotAvgUsageDTOV1, SpotAvgUsageGeoRangeRequestDTOV1, TimeUnit } from '../types/api';
 import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import { saveHistory } from '../utils/db';
 const formatForInput = (d: Date) => {
@@ -22,7 +22,13 @@ export default function MapDashboard() {
   }, [checkActiveTask]);
   
   const [timeIndex, setTimeIndex] = useState(0);
+  const [timeUnit, setTimeUnit] = useState<TimeUnit>('day');
   const [selectedSpot, setSelectedSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
+  const [lastGeoQuery, setLastGeoQuery] = useState<{
+    request: SpotAvgUsageGeoRangeRequestDTOV1;
+    isHA: boolean;
+  } | null>(null);
+  const [lastSingleSpotId, setLastSingleSpotId] = useState<number | null>(null);
   
   // Date Time Pickers
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -59,18 +65,21 @@ export default function MapDashboard() {
       return;
     }
 
-    setShowHA(isHA); // Toggle HA UI badging
-    setIsSidebarOpen(false); // Close sidebar to see map
-    
-    // For HA, we don't need pickedCoords, so just pass zeros to bypass type issues 
-    // (the hook ignores them when isHA=true)
-    const result = await fetchSpots({
+    const request = {
       long: pickedCoords?.long ?? 0,
       lat: pickedCoords?.lat ?? 0,
       radiusMeters,
       startTime,
-      endTime
-    }, isHA);
+      endTime,
+      timeUnit
+    };
+    setLastGeoQuery({ request, isHA });
+    setLastSingleSpotId(null);
+    setSelectedSpot(null);
+    setTimeIndex(0);
+    setShowHA(isHA);
+    setIsSidebarOpen(false);
+    const result = await fetchSpots(request, isHA);
 
     if (result.success && result.data) {
       await saveHistory('latest-geo', result.data);
@@ -81,13 +90,47 @@ export default function MapDashboard() {
     const spot = await fetchSingleSpot({
       spotId,
       startTime,
-      endTime
+      endTime,
+      timeUnit
     });
     if (spot) {
+      setLastSingleSpotId(spotId);
+      setLastGeoQuery(null);
+      setTimeIndex(0);
       setShowHA(false);
       setData([spot]);
       setSelectedSpot(spot);
       setIsSidebarOpen(false);
+    }
+  };
+
+  const handleTimeUnitChange = async (nextUnit: TimeUnit) => {
+    if (nextUnit === timeUnit) return;
+
+    setTimeUnit(nextUnit);
+    setTimeIndex(0);
+    setSelectedSpot(null);
+
+    if (lastGeoQuery) {
+      const request = {
+        ...lastGeoQuery.request,
+        startTime,
+        endTime,
+        timeUnit: nextUnit
+      };
+      setLastGeoQuery({ ...lastGeoQuery, request });
+      const result = await fetchSpots(request, lastGeoQuery.isHA);
+      if (result.success && result.data) {
+        await saveHistory('latest-geo', result.data);
+      }
+    } else if (lastSingleSpotId !== null) {
+      const spot = await fetchSingleSpot({
+        spotId: lastSingleSpotId,
+        startTime,
+        endTime,
+        timeUnit: nextUnit
+      });
+      if (spot) setData([spot]);
     }
   };
 
@@ -108,10 +151,14 @@ export default function MapDashboard() {
     data.forEach(spot => {
       Object.keys(spot.avgUsageByDaily).forEach(date => dates.add(date));
     });
+    const startDate = startTime.slice(0, 10).replaceAll('-', '');
+    const fallback = timeUnit === 'hour'
+      ? `${startDate}${startTime.slice(11, 13)}`
+      : startDate;
     return dates.size > 0
       ? Array.from(dates).sort()
-      : [startTime.slice(0, 10)];
-  }, [data, startTime]);
+      : [fallback];
+  }, [data, startTime, timeUnit]);
 
   const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
   const selectedTime = availableTimes[currentTimeIndex];
@@ -124,6 +171,9 @@ export default function MapDashboard() {
 
   const formatSelectedTime = (isoOrTime: string) => {
     try {
+      if (/^\d{10}$/.test(isoOrTime)) {
+        return `${isoOrTime.slice(6, 8)}/${isoOrTime.slice(4, 6)}/${isoOrTime.slice(0, 4)} ${isoOrTime.slice(8, 10)}:00`;
+      }
       if (/^\d{8}$/.test(isoOrTime)) {
         return `${isoOrTime.slice(6, 8)}/${isoOrTime.slice(4, 6)}/${isoOrTime.slice(0, 4)}`;
       }
@@ -238,6 +288,14 @@ export default function MapDashboard() {
         onClose={() => setIsDashboardOpen(false)}
         onOpenSidebar={() => { setIsDashboardOpen(false); setIsSidebarOpen(true); }}
         onLoadHistory={(cachedData) => {
+          const firstPeriod = cachedData
+            .flatMap(spot => Object.keys(spot.avgUsageByDaily))
+            .sort()[0];
+          setTimeUnit(firstPeriod?.length === 10 ? 'hour' : 'day');
+          setTimeIndex(0);
+          setSelectedSpot(null);
+          setLastGeoQuery(null);
+          setLastSingleSpotId(null);
           setData(cachedData);
           setShowHA(cachedData.some(spot => 'linkedZoneId' in spot));
           setError(null);
@@ -245,7 +303,7 @@ export default function MapDashboard() {
       />
 
       {/* Time Scrubber overlay */}
-      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${selectedSpot || (isDashboardOpen && !isSidebarOpen) ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
+      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-4xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${selectedSpot || (isDashboardOpen && !isSidebarOpen) ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
 
         {/* Date Time Configuration */}
         <div className="flex gap-4 mb-5 pb-5 border-b border-white/10">
@@ -259,8 +317,24 @@ export default function MapDashboard() {
           </div>
         </div>
 
-        <div className="flex justify-between items-center mb-4">
-          <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Data Timeline (By Day)</span>
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Data Timeline</span>
+          <div className="flex rounded-lg bg-slate-950/70 p-1 border border-white/10" role="group" aria-label="Timeline resolution">
+            {(['day', 'hour'] as TimeUnit[]).map(unit => (
+              <button
+                key={unit}
+                type="button"
+                aria-pressed={timeUnit === unit}
+                disabled={loading || loadingSingle}
+                onClick={() => void handleTimeUnitChange(unit)}
+                className={`px-4 py-1.5 rounded-md text-xs font-bold capitalize transition-colors disabled:opacity-50 ${
+                  timeUnit === unit ? 'bg-emerald-400 text-slate-950' : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                {unit === 'day' ? 'Daily' : 'Hourly'}
+              </button>
+            ))}
+          </div>
           <span className="text-2xl font-black text-emerald-400 tracking-tight">{formatSelectedTime(selectedTime)}</span>
         </div>
         <div
@@ -269,7 +343,7 @@ export default function MapDashboard() {
         >
           <button
             type="button"
-            aria-label="Previous day"
+            aria-label={`Previous ${timeUnit}`}
             disabled={currentTimeIndex === 0}
             onClick={() => moveTimeline(-1)}
             className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -278,18 +352,18 @@ export default function MapDashboard() {
           </button>
           <input
             type="range"
-            aria-label="Select data day"
-            title={availableTimes.length > 1 ? 'Drag to select a day' : 'Only one day is available'}
+            aria-label={`Select data ${timeUnit}`}
+            title={availableTimes.length > 1 ? `Drag to select a ${timeUnit}` : `Only one ${timeUnit} is available`}
             min={0}
             max={Math.max(0, availableTimes.length - 1)}
             step={1}
             value={currentTimeIndex}
             onChange={(event) => setTimeIndex(Number(event.target.value))}
-            className="timeline-range w-full h-3 bg-slate-700 rounded-lg cursor-pointer outline-none"
+            className="timeline-range w-full h-4 bg-slate-700 rounded-lg cursor-pointer outline-none"
           />
           <button
             type="button"
-            aria-label="Next day"
+            aria-label={`Next ${timeUnit}`}
             disabled={currentTimeIndex >= availableTimes.length - 1}
             onClick={() => moveTimeline(1)}
             className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -300,7 +374,7 @@ export default function MapDashboard() {
         <div className="flex justify-between items-center mt-3 text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
           <span>{formatSelectedTime(availableTimes[0])}</span>
           <span className="text-emerald-400 text-xs">
-            {currentTimeIndex + 1} / {availableTimes.length}{availableTimes.length === 1 ? ' (Only available day)' : ''}
+            {currentTimeIndex + 1} / {availableTimes.length}{availableTimes.length === 1 ? ` (Only available ${timeUnit})` : ''}
           </span>
           <span>{formatSelectedTime(availableTimes[availableTimes.length - 1])}</span>
         </div>

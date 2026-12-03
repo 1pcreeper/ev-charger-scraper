@@ -8,6 +8,8 @@ import type { SpotAvgUsageDTOV1 } from '../../types/api';
 import { HA_ZONES } from '../../config/haZones';
 import type { HAZone } from '../../config/haZones';
 import { getDailyUsage } from '../../utils/usage';
+import UsageMetricSwitch from '../ui/UsageMetricSwitch';
+import type { UsageMetric } from '../ui/UsageMetricSwitch';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
@@ -32,10 +34,17 @@ interface Heatmap3DProps {
 
 export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick, showHA, haSpotIds, pickedCoords }: Heatmap3DProps) {
   const [hoveredSpot, setHoveredSpot] = useState<SpotAvgUsageDTOV1 | null>(null);
+  const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>('chargingKw');
 
   const layers = useMemo(() => {
     const updateHoveredSpot = (spot: SpotAvgUsageDTOV1 | null) => {
       setHoveredSpot(current => current?.spotId === spot?.spotId ? current : spot);
+    };
+    const getUsageMetric = (spot: SpotAvgUsageDTOV1) => {
+      const usage = getDailyUsage(spot, selectedTime);
+      return heatmapMetric === 'chargingKw'
+        ? usage?.totalChargingKw ?? 0
+        : usage?.avgInUse ?? 0;
     };
     const l: any[] = [
       new HexagonLayer<SpotAvgUsageDTOV1>({
@@ -46,15 +55,13 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
         radius: 90,
         elevationScale: 2,
         getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
-        getElevationWeight: (d: SpotAvgUsageDTOV1) =>
-          getDailyUsage(d, selectedTime)?.totalChargingKw ?? 0,
+        getElevationWeight: getUsageMetric,
         elevationAggregation: 'SUM',
-        getColorWeight: (d: SpotAvgUsageDTOV1) =>
-          getDailyUsage(d, selectedTime)?.avgUsage ?? 0,
-        colorAggregation: 'MEAN',
+        getColorWeight: getUsageMetric,
+        colorAggregation: 'SUM',
         updateTriggers: {
-          getElevationWeight: [selectedTime],
-          getColorWeight: [selectedTime]
+          getElevationWeight: [selectedTime, heatmapMetric],
+          getColorWeight: [selectedTime, heatmapMetric]
         },
         colorRange: [
           [16, 185, 129],
@@ -185,10 +192,14 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
     }));
 
     return l;
-  }, [data, selectedTime, onSpotSelect, showHA, haSpotIds, pickedCoords, hoveredSpot]);
+  }, [data, selectedTime, onSpotSelect, showHA, haSpotIds, pickedCoords, hoveredSpot, heatmapMetric]);
 
   return (
     <div className="relative w-full h-full">
+      <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-2">
+        <span className="text-[10px] font-bold text-neutral-300 tracking-widest uppercase">Heatmap metric</span>
+        <UsageMetricSwitch value={heatmapMetric} onChange={setHeatmapMetric} />
+      </div>
       <DeckGL
         initialViewState={INITIAL_VIEW_STATE}
         controller={true}
@@ -202,9 +213,11 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           if (!object) return null;
           if (object.points && object.points.length > 0) {
             const count = object.points.length;
-            const avg = Math.round((object.colorValue ?? 0) * 100);
-            const chargingKw = object.elevationValue ?? 0;
-            return `Hexagon Area\n${count} Spots\nCharging: ${chargingKw.toFixed(1)} kW\nAvg Usage: ${avg}%`;
+            const metricValue = object.elevationValue ?? object.colorValue ?? 0;
+            const metricText = heatmapMetric === 'chargingKw'
+              ? `Charging: ${metricValue.toFixed(1)} kW`
+              : `Avg. chargers in use: ${metricValue.toFixed(2)}`;
+            return `Hexagon Area\n${count} Spots\n${metricText}`;
           }
           if (!object.spotId && object.name) {
             return `HA Zone\n${object.name}\n${object.lat.toFixed(4)}, ${object.long.toFixed(4)}`;
@@ -212,8 +225,11 @@ export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick
           const dailyUsage = getDailyUsage(object as SpotAvgUsageDTOV1, selectedTime);
           const usage = dailyUsage ? `${Math.round(dailyUsage.avgUsage * 100)}%` : 'No data';
           const charging = dailyUsage ? `${dailyUsage.totalChargingKw.toFixed(1)} kW` : 'No data';
+          const inUse = dailyUsage?.avgInUse !== undefined
+            ? `${dailyUsage.avgInUse.toFixed(2)} chargers`
+            : 'No data';
           const zoneText = object.linkedZoneName ? `\nZone: ${object.linkedZoneName}` : '';
-          return `[${object.spotId}] ${object.spotName}\nCharging: ${charging}\nUsage: ${usage}${zoneText}`;
+          return `[${object.spotId}] ${object.spotName}\nCharging: ${charging}\nIn use: ${inUse}\nUsage: ${usage}${zoneText}`;
         }}
       >
         {MAPBOX_ACCESS_TOKEN ? (

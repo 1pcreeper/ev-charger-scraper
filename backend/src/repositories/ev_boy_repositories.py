@@ -189,25 +189,28 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
-    async def get_daily_usage_by_spot_ids(
+    async def get_usage_by_spot_ids(
             self, spot_ids: List[int], start_time: datetime,
-            end_time: datetime) -> List[Any]:
+            end_time: datetime, time_unit: str = "day") -> List[Any]:
         if not spot_ids:
             return []
 
-        day = func.to_char(EvBoySearch.search_at, "YYYYMMDD")
+        period_format = "YYYYMMDDHH24" if time_unit == "hour" else "YYYYMMDD"
+        period = func.to_char(EvBoySearch.search_at, period_format)
         charger_type = func.coalesce(
             func.nullif(self.model.charger_type, ""), "Unknown")
+        power_kw = self.model.charging_power_kw
         charging_power = case(
             (self.model.is_available == False,
-             func.coalesce(self.model.charging_power_kw, 0)),
+             func.coalesce(power_kw, 0)),
             else_=0
         )
         stmt = (
             select(
                 EvBoyCharger.spot_id.label("spot_id"),
-                day.label("day"),
+                period.label("period"),
                 charger_type.label("charger_type"),
+                power_kw.label("power_kw"),
                 func.count(self.model.id).label("total_count"),
                 func.count(self.model.id).filter(
                     self.model.is_available == False
@@ -229,8 +232,8 @@ class EvBoySearchChargerSnapshotRepository(AbstractBaseRepository[EvBoySearchCha
                 EvBoySearch.search_at >= start_time,
                 EvBoySearch.search_at <= end_time
             )
-            .group_by(EvBoyCharger.spot_id, day, charger_type)
-            .order_by(EvBoyCharger.spot_id, day, charger_type)
+            .group_by(EvBoyCharger.spot_id, period, charger_type, power_kw)
+            .order_by(EvBoyCharger.spot_id, period, charger_type, power_kw)
         )
         result = await self.session.execute(stmt)
         return list(result.all())

@@ -1,4 +1,5 @@
 import ast
+import typing
 
 import pydantic
 import models.dto.objects
@@ -22,6 +23,8 @@ class SpotAvgUsageRequestDTOV1(pydantic.BaseModel):
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
         alias="startTime")
     end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+    time_unit: typing.Literal["day", "hour"] = pydantic.Field(
+        default="day", alias="timeUnit")
 
 
 class SpotAvgUsageGeoRangeRequestDTOV1(pydantic.BaseModel):
@@ -31,6 +34,8 @@ class SpotAvgUsageGeoRangeRequestDTOV1(pydantic.BaseModel):
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
         alias="startTime")
     end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+    time_unit: typing.Literal["day", "hour"] = pydantic.Field(
+        default="day", alias="timeUnit")
 
 
 class SpotAvgUsageHAZonesAsyncRequestDTOV1(pydantic.BaseModel):
@@ -38,6 +43,8 @@ class SpotAvgUsageHAZonesAsyncRequestDTOV1(pydantic.BaseModel):
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
         alias="startTime")
     end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+    time_unit: typing.Literal["day", "hour"] = pydantic.Field(
+        default="day", alias="timeUnit")
 
 
 class HAZoneRequest(pydantic.BaseModel):
@@ -52,3 +59,5 @@ class SpotAvgUsageMultiGeoRequestDTOV1(pydantic.BaseModel):
     start_time: models.modifiers.NaiveDateTime = pydantic.Field(
         alias="startTime")
     end_time: models.modifiers.NaiveDateTime = pydantic.Field(alias="endTime")
+    time_unit: typing.Literal["day", "hour"] = pydantic.Field(
+        default="day", alias="timeUnit")

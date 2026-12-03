@@ -70,7 +70,8 @@ export function useGeoRangeSpots() {
           {
             radiusMeters: requestData.radiusMeters,
             startTime: requestData.startTime,
-            endTime: requestData.endTime
+            endTime: requestData.endTime,
+            timeUnit: requestData.timeUnit
           }
         );
         if (!submitResponse.data.success) throw new Error(submitResponse.data.message || 'Failed to submit HA task');
