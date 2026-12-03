@@ -87,10 +87,10 @@ export default function MapDashboard() {
 
   const availableTimes = useMemo(() => {
     if (!data || data.length === 0) {
-      return Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`);
+      return [new Date().toISOString().split('T')[0]];
     }
     const keys = Object.keys(data[0].avgUsageByDaily).sort();
-    return keys.length > 0 ? keys : Array.from({ length: 24 }, (_, i) => `${i.toString().padStart(2, '0')}:00`);
+    return keys.length > 0 ? keys : [new Date().toISOString().split('T')[0]];
   }, [data]);
 
   const currentTimeIndex = Math.min(timeIndex, availableTimes.length - 1);
@@ -142,6 +142,15 @@ export default function MapDashboard() {
       {showHA && !loading && haSpots.length > 0 && (
         <div className="absolute top-24 left-1/2 -translate-x-1/2 z-10 bg-blue-900/80 backdrop-blur border border-blue-500 text-white px-6 py-2 rounded-full shadow-lg animate-in slide-in-from-top-4">
           <p className="font-bold text-sm tracking-wide">🏥 Found <span className="text-blue-300">{haSpots.length}</span> EV spots near HA Zones</p>
+        </div>
+      )}
+
+      {/* Loading Overlay */}
+      {taskStatus && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xl z-[100] flex flex-col items-center justify-center text-emerald-400 animate-in fade-in duration-300">
+          <Activity size={64} className="animate-spin mb-6" />
+          <h2 className="text-3xl font-black tracking-widest uppercase mb-2">Processing Data</h2>
+          <p className="text-neutral-400 text-lg font-mono animate-pulse">{taskStatus}</p>
         </div>
       )}
 
@@ -218,7 +227,7 @@ export default function MapDashboard() {
 
         {/* Timeline Slider */}
         <div className="flex justify-between items-center mb-4">
-          <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Time of Day</span>
+          <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Data Timeline (By Day)</span>
           <span className="text-2xl font-black text-emerald-400 tracking-tight">{formatSelectedTime(selectedTime)}</span>
         </div>
         <input 

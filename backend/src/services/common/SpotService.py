@@ -94,7 +94,7 @@ class SpotService():
                     if snap.is_fake_available_status is True or snap.is_active is False:
                         continue
                     if snap.is_available is False:
-                        key = datetime_to_ymd_string(snap.search.search_at)+":"+snap.charger_type+":"+ ("NA" if snap.charging_power_kw is None else str(round(float(str(snap.charging_power_kw))))+"kw")
+                        key = datetime_to_ymd_string(snap.search.search_at)
                         date_usages.setdefault(key,0)
                         date_usages[key] = date_usages.get(key,0)+1
                 charger_usages[charger.id]=date_usages
@@ -104,13 +104,12 @@ class SpotService():
             while date_i <= end_time.date():
                 for charger_id,charger_usage_count in charger_usages.items():
                     date_j = datetime_to_ymd_string(date_i)
-                    for day_with_type,usage in charger_usage_count.items():
-                        [day,ty,kw] = day_with_type.split(":")
+                    for day,usage in charger_usage_count.items():
                         if day == date_j:
-                            date_usage_aggregated.setdefault(day_with_type,[])
-                            new_date_avg_val:list = date_usage_aggregated.get(day_with_type)
+                            date_usage_aggregated.setdefault(day,[])
+                            new_date_avg_val:list = date_usage_aggregated.get(day)
                             new_date_avg_val.append(usage)
-                            date_usage_aggregated[day_with_type]=new_date_avg_val
+                            date_usage_aggregated[day]=new_date_avg_val
                 date_i = date_i + timedelta(days=1)
     
             avg_usage_by_daily = dict()
