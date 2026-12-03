@@ -210,7 +210,33 @@ class SpotService():
             task.result_data = {"error": "Canceled by user"}
             await self._ev_boy_task_repository.session.commit()
 
-    # --- HA Multi Zone Logic ---
+    # --- HA Multi Zone Logic ---\
+    async def find_ha_zones(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> SpotAvgUsagesMultiGeoResponseDTOV1:
+        zones_data = [{"lat": z.lat, "long": z.long, "zone_id": z.id, "zone_name": z.id} for z in request_dto.zones]
+        spot_zone_mappings = await self._ev_boy_spot_repository.find_by_geom_range_multi(zones_data, request_dto.radius_meters)
+        
+        # Deduplicate spots
+        unique_spots_map = {}
+        for item in spot_zone_mappings:
+            spot = item["spot"]
+            if spot.id not in unique_spots_map:
+                unique_spots_map[spot.id] = item
+
+        spot_avgs = []
+        for spot_id, item in unique_spots_map.items():
+            spot = item["spot"]
+            avg_usage_dto = await self._find_avg_usage("ev-boy", spot.id, request_dto.start_time, request_dto.end_time)
+            spot_avgs.append(SpotAvgUsageWithZoneDTOV1(**{
+                "spotId": spot.id,
+                "spotName": spot.name,
+                "long": avg_usage_dto.long,
+                "lat": avg_usage_dto.lat,
+                "avgUsageByDaily": avg_usage_dto.avg_usage_by_daily,
+                "linkedZoneId": item["linked_zone_id"],
+                "linkedZoneName": item["linked_zone_name"]
+            }))
+        return SpotAvgUsagesMultiGeoResponseDTOV1(spots=spot_avgs)
+
     async def create_ha_zones_task(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> str:
         from models.exceptions import BadRequestException
         active_task = await self._ev_boy_task_repository.find_active_task()

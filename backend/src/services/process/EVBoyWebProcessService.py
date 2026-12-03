@@ -30,16 +30,16 @@ class EVBoyWebProcessService():
 
     async def _scrap_once_process(self) -> AsyncGenerator[None]:
         async with self._lock:
-            driver = await self._ev_boy_scraper_service.create_web_driver()
+            driver = await run_in_threadpool(self._ev_boy_scraper_service.create_web_driver)
             charger_data = None
             try:
-                charger_data = await self._ev_boy_scraper_service.fetch_charger_data(driver)
+                charger_data = await run_in_threadpool(self._ev_boy_scraper_service.fetch_charger_data, driver)
             except Exception as e:
                 print(f"Error occurred while fetching charger data: {e}")
                 raise ProcessingDataException(
                     "Error During Saving Data to Database")
             finally:
-                driver.quit()
+                await run_in_threadpool(driver.quit)
             try:
                 if charger_data is None:
                     raise ProcessingDataException(

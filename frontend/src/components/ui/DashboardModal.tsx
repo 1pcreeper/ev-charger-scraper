@@ -91,13 +91,13 @@ export default function DashboardModal({ isOpen, onClose, onOpenSidebar, onLoadH
         </div>
 
         {view === 'menu' ? (
-          <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-6 bg-neutral-950 overflow-y-auto">
+          <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-950 overflow-y-auto">
             <button 
               onClick={() => { onClose(); onOpenSidebar(); }}
-              className="group relative flex flex-col items-center justify-center p-8 border-2 border-neutral-800 hover:border-ev-green bg-neutral-900 rounded-xl transition-all hover:-translate-y-1 hover:shadow-[0_10px_30px_-10px_rgba(16,185,129,0.3)] text-left"
+              className="group relative flex flex-col items-center justify-center p-8 border-2 border-white/10 hover:border-emerald-400 bg-slate-900/60 backdrop-blur-xl rounded-xl transition-all hover:-translate-y-1 hover:shadow-[0_10px_30px_-10px_rgba(52,211,153,0.3)] text-left"
             >
-              <div className="h-16 w-16 bg-neutral-800 group-hover:bg-ev-green/20 rounded-full flex items-center justify-center mb-6 transition-colors">
-                <DownloadCloud size={32} className="text-neutral-400 group-hover:text-ev-green transition-colors" />
+              <div className="h-16 w-16 bg-slate-800 group-hover:bg-emerald-400/20 rounded-full flex items-center justify-center mb-6 transition-colors">
+                <DownloadCloud size={32} className="text-neutral-400 group-hover:text-emerald-400 transition-colors" />
               </div>
               <h3 className="text-xl font-bold text-white mb-2 text-center">Live Fetch</h3>
               <p className="text-neutral-400 text-sm text-center">
@@ -107,10 +107,10 @@ export default function DashboardModal({ isOpen, onClose, onOpenSidebar, onLoadH
 
             <button 
               onClick={fetchTasks}
-              className="group relative flex flex-col items-center justify-center p-8 border-2 border-neutral-800 hover:border-ev-yellow bg-neutral-900 rounded-xl transition-all hover:-translate-y-1 hover:shadow-[0_10px_30px_-10px_rgba(245,158,11,0.3)] text-left cursor-pointer"
+              className="group relative flex flex-col items-center justify-center p-8 border-2 border-white/10 hover:border-amber-400 bg-slate-900/60 backdrop-blur-xl rounded-xl transition-all hover:-translate-y-1 hover:shadow-[0_10px_30px_-10px_rgba(245,158,11,0.3)] text-left cursor-pointer"
             >
-              <div className="h-16 w-16 rounded-full flex items-center justify-center mb-6 transition-colors bg-neutral-800 group-hover:bg-ev-yellow/20">
-                <Clock size={32} className="transition-colors text-neutral-400 group-hover:text-ev-yellow" />
+              <div className="h-16 w-16 rounded-full flex items-center justify-center mb-6 transition-colors bg-slate-800 group-hover:bg-amber-400/20">
+                <Clock size={32} className="transition-colors text-neutral-400 group-hover:text-amber-400" />
               </div>
               <h3 className="text-xl font-bold text-white mb-2 text-center">Task History</h3>
               <p className="text-neutral-400 text-sm text-center mb-4">

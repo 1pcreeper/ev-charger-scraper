@@ -10,7 +10,8 @@ from models.dto import (
     SpotAvgUsagesGeoRangeResponseDTOV1,
     SpotAvgUsageGeoRangeRequestDTOV1,
     SpotAvgUsageMultiGeoRequestDTOV1,
-    SpotChargerDetailResponseDTOV1
+    SpotChargerDetailResponseDTOV1,
+    SpotAvgUsagesMultiGeoResponseDTOV1
 )
 
 spot_router = APIRouter()
@@ -48,6 +49,10 @@ class SpotController:
     async def cancel_task(self, task_id: str) -> APIBaseResponseDTO[str]:
         await self.spot_service.cancel_task(task_id)
         return success("Task Canceled")
+
+    @spot_router.post("/spot/ev-boy/ha-zones", response_model=APIBaseResponseDTO[SpotAvgUsagesMultiGeoResponseDTOV1])
+    async def find_ha_zones(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1) -> APIBaseResponseDTO[SpotAvgUsagesMultiGeoResponseDTOV1]:
+        return success(await self.spot_service.find_ha_zones(request_dto=request_dto))
 
     @spot_router.post("/spot/ev-boy/ha-zones/async", response_model=APIBaseResponseDTO[dict])
     async def find_ha_zones_async(self, request_dto: SpotAvgUsageMultiGeoRequestDTOV1, background_tasks: BackgroundTasks) -> APIBaseResponseDTO[dict]:

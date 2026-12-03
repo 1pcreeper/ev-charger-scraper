@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import DeckGL from '@deck.gl/react';
-import { ColumnLayer } from '@deck.gl/layers';
+import { ColumnLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { HexagonLayer } from '@deck.gl/aggregation-layers';
 import Map from 'react-map-gl/mapbox';
 import type { MapViewState, PickingInfo } from '@deck.gl/core';
 import type { SpotAvgUsageDTOV1 } from '../../types/api';
@@ -28,34 +29,59 @@ interface Heatmap3DProps {
 export default function Heatmap3D({ data, selectedTime, onSpotSelect, onMapClick, haSpotIds, pickedCoords }: Heatmap3DProps) {
   const layers = useMemo(() => {
     const l = [
-      new ColumnLayer<SpotAvgUsageDTOV1>({
-        id: 'ev-spots-column-layer',
+      new HexagonLayer<SpotAvgUsageDTOV1>({
+        id: 'ev-spots-hexagon-layer',
         data,
-        diskResolution: 12,
-        radius: 100,
-        extruded: true,
         pickable: true,
-        elevationScale: 50,
-        getPosition: d => [d.long, d.lat],
-        getFillColor: d => {
-          if (haSpotIds.includes(d.spotId)) {
-            return [59, 130, 246]; // Tailwind blue-500
+        extruded: true,
+        radius: 200,
+        elevationScale: 400,
+        getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
+        getElevationWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] || 0.1,
+        elevationAggregation: 'MEAN',
+        getColorWeight: (d: SpotAvgUsageDTOV1) => d.avgUsageByDaily[selectedTime] || 0.1,
+        colorAggregation: 'MEAN',
+        colorRange: [
+          [16, 185, 129],  // Emerald-500 (Low usage)
+          [245, 158, 11],  // Amber-500 (Medium usage)
+          [239, 68, 68]    // Red-500 (High usage)
+        ],
+        onClick: (info: PickingInfo) => {
+          if (info.object && info.object.points && info.object.points.length > 0) {
+             onSpotSelect(info.object.points[0].source as SpotAvgUsageDTOV1);
+          } else {
+             onSpotSelect(null);
           }
+          return true;
+        }
+      }),
+      new ScatterplotLayer<SpotAvgUsageDTOV1>({
+        id: 'ev-spots-scatter-layer',
+        data,
+        pickable: true,
+        opacity: 0.8,
+        stroked: true,
+        filled: true,
+        radiusScale: 10,
+        radiusMinPixels: 3,
+        radiusMaxPixels: 15,
+        lineWidthMinPixels: 2,
+        getPosition: (d: SpotAvgUsageDTOV1) => [d.long, d.lat],
+        getFillColor: (d: SpotAvgUsageDTOV1) => {
+          if (haSpotIds.includes(d.spotId)) return [59, 130, 246];
           const usage = d.avgUsageByDaily[selectedTime] || 0;
-          if (usage > 0.8) return [239, 68, 68]; 
-          if (usage > 0.4) return [245, 158, 11]; 
-          return [16, 185, 129]; 
+          if (usage > 0.8) return [239, 68, 68];
+          if (usage > 0.4) return [245, 158, 11];
+          return [16, 185, 129];
         },
-        getElevation: d => {
-          const usage = d.avgUsageByDaily[selectedTime] || 0;
-          return usage * 100;
-        },
-        onClick: (info: PickingInfo<SpotAvgUsageDTOV1>) => {
-          onSpotSelect(info.object || null);
-        },
-        transitions: {
-          getElevation: 300,
-          getFillColor: 300
+        getLineColor: [255, 255, 255],
+        onClick: (info: PickingInfo) => {
+          if (info.object) {
+            onSpotSelect(info.object as SpotAvgUsageDTOV1);
+          } else {
+            onSpotSelect(null);
+          }
+          return true;
         }
       })
     ];

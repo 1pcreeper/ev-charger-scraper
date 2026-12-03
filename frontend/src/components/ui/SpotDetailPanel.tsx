@@ -34,16 +34,16 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   // Render Loading / Error
   if (loading) {
     return (
-      <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-neutral-900/95 backdrop-blur-xl border-l border-neutral-800 p-6 z-20 text-white flex items-center justify-center">
-        <RotateCw size={32} className="animate-spin text-ev-green" />
+      <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-slate-900/60 backdrop-blur-xl border-l border-white/10 p-6 z-20 text-white flex items-center justify-center">
+        <RotateCw size={32} className="animate-spin text-emerald-400" />
       </div>
     );
   }
   
   if (error) {
     return (
-      <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-neutral-900/95 backdrop-blur-xl border-l border-neutral-800 p-6 z-20 text-red-400">
-         <button onClick={onClose} className="absolute top-4 right-4 p-2 hover:bg-neutral-800 rounded-full"><X size={20} /></button>
+      <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-slate-900/60 backdrop-blur-xl border-l border-white/10 p-6 z-20 text-red-400">
+         <button onClick={onClose} className="absolute top-4 right-4 p-2 hover:bg-white/10 rounded-full transition-colors"><X size={20} /></button>
          <p>Error: {error}</p>
       </div>
     );
@@ -97,17 +97,17 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
   }
 
   return (
-    <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-neutral-900/95 backdrop-blur-xl border-l border-neutral-800 p-6 z-20 text-white shadow-2xl flex flex-col transition-transform animate-in slide-in-from-right">
+    <div className="absolute top-0 right-0 h-full w-full max-w-sm bg-slate-900/60 backdrop-blur-xl border-l border-white/10 p-6 z-20 text-white shadow-2xl flex flex-col transition-transform animate-in slide-in-from-right">
       <button 
         onClick={onClose}
-        className="absolute top-4 right-4 p-2 hover:bg-neutral-800 rounded-full transition-colors"
+        className="absolute top-4 right-4 p-2 hover:bg-white/10 rounded-full transition-colors"
       >
         <X size={20} className="text-neutral-400" />
       </button>
 
       <div className="mt-4 mb-6">
         {selectedKw !== null && (
-          <button onClick={() => setSelectedKw(null)} className="text-ev-green text-sm flex items-center gap-1 mb-2 hover:underline">
+          <button onClick={() => setSelectedKw(null)} className="text-emerald-400 text-sm flex items-center gap-1 mb-2 hover:underline">
             <ArrowLeft size={16}/> Back to Summary
           </button>
         )}
@@ -117,7 +117,7 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto custom-scrollbar">
         {selectedKw === null ? (
           /* STAGE 1: Summary List */
           <div className="space-y-4">
@@ -136,24 +136,24 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
                   <div 
                     key={kw} 
                     onClick={() => setSelectedKw(kwNum)}
-                    className="group bg-neutral-950 border border-neutral-800 hover:border-ev-green rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 hover:shadow-lg"
+                    className="group bg-slate-800/40 border border-white/10 hover:border-emerald-400 rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 hover:shadow-lg"
                   >
                     <div className="flex justify-between items-center mb-2">
                       <div className="flex items-center gap-2">
-                        <div className="bg-neutral-800 p-2 rounded-lg group-hover:bg-ev-green/20 transition-colors">
-                          <Zap size={18} className="text-ev-green" />
+                        <div className="bg-slate-900/50 p-2 rounded-lg group-hover:bg-emerald-400/20 transition-colors">
+                          <Zap size={18} className="text-emerald-400" />
                         </div>
                         <span className="font-bold text-lg">{kwNum} kW</span>
                       </div>
-                      <span className="text-sm font-medium bg-neutral-900 px-2 py-1 rounded border border-neutral-800">
-                        <span className={group.charging === group.total ? 'text-red-400' : 'text-ev-green'}>{group.charging}</span> / {group.total} in use
+                      <span className="text-sm font-medium bg-slate-900/50 px-2 py-1 rounded border border-white/5">
+                        <span className={group.charging === group.total ? 'text-red-400' : 'text-emerald-400'}>{group.charging}</span> / {group.total} in use
                       </span>
                     </div>
                     
                     {/* Mini Progress Bar */}
-                    <div className="w-full bg-neutral-800 h-1.5 rounded-full overflow-hidden mt-3">
+                    <div className="w-full bg-slate-900/50 h-1.5 rounded-full overflow-hidden mt-3">
                       <div 
-                        className={`h-full transition-all duration-500 ${percent > 80 ? 'bg-red-500' : percent > 40 ? 'bg-ev-yellow' : 'bg-ev-green'}`}
+                        className={`h-full transition-all duration-500 ${percent > 80 ? 'bg-red-500' : percent > 40 ? 'bg-amber-500' : 'bg-emerald-400'}`}
                         style={{ width: `${percent}%` }}
                       />
                     </div>
@@ -171,21 +171,21 @@ export default function SpotDetailPanel({ spot, onClose, selectedTime, startTime
             <div className="flex-1 min-h-[300px] w-full -ml-4">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333" vertical={false} />
-                  <XAxis dataKey="time" stroke="#666" fontSize={12} tickMargin={10} minTickGap={20} />
-                  <YAxis stroke="#666" fontSize={12} unit="%" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                  <XAxis dataKey="time" stroke="#9ca3af" fontSize={12} tickMargin={10} minTickGap={20} axisLine={{stroke: '#ffffff10'}} tickLine={false} />
+                  <YAxis stroke="#9ca3af" fontSize={12} unit="%" axisLine={{stroke: '#ffffff10'}} tickLine={false} />
                   <RechartsTooltip 
-                    contentStyle={{ backgroundColor: '#171717', border: '1px solid #333', borderRadius: '8px' }}
-                    itemStyle={{ color: '#10b981' }}
+                    contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '12px', backdropFilter: 'blur(16px)' }}
+                    itemStyle={{ color: '#34d399' }}
                   />
                   <Line 
                     type="stepAfter" 
                     dataKey="utilization" 
                     name="Usage %"
-                    stroke="#10b981" 
+                    stroke="#34d399" 
                     strokeWidth={3}
                     dot={false}
-                    activeDot={{ r: 6, fill: '#10b981', stroke: '#000', strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: '#34d399', stroke: '#0f172a', strokeWidth: 2 }}
                   />
                 </LineChart>
               </ResponsiveContainer>

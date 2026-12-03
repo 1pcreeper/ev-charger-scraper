@@ -6,7 +6,7 @@ import SidebarNav from '../components/ui/SidebarNav';
 import { useGeoRangeSpots } from '../hooks/useGeoRangeSpots';
 import { useSingleSpot } from '../hooks/useSingleSpot';
 import type { SpotAvgUsageDTOV1 } from '../types/api';
-import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar } from 'lucide-react';
+import { Activity, LayoutDashboard, AlertCircle, X, Menu, Calendar, MapPin } from 'lucide-react';
 import { saveHistory } from '../utils/db';
 import { HA_ZONES, getDistance } from '../config/haZones';
 
@@ -105,23 +105,30 @@ export default function MapDashboard() {
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-neutral-950 flex flex-col font-sans">
+    <div className="h-screen w-screen overflow-hidden bg-slate-950 flex flex-col font-sans">
       
       {/* Top Nav */}
       <header className="absolute top-0 z-10 w-full p-4 flex justify-between items-center pointer-events-none">
         <div className="flex items-center gap-4 pointer-events-auto">
-          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="flex items-center justify-center p-3 bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-700 backdrop-blur-md rounded-xl text-white shadow-lg transition-all active:scale-95">
+          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="flex items-center justify-center p-3 bg-slate-900/60 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95">
             <Menu size={24} />
           </button>
-          <button onClick={() => setIsDashboardOpen(true)} className="flex items-center justify-center p-3 bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-700 backdrop-blur-md rounded-xl text-white shadow-lg transition-all active:scale-95" title="Open Data Dashboard">
-            <LayoutDashboard size={24} className="text-ev-green" />
+          <button onClick={() => setIsDashboardOpen(true)} className="flex items-center justify-center p-3 bg-slate-900/60 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95" title="Open Data Dashboard">
+            <LayoutDashboard size={24} className="text-emerald-400" />
           </button>
-          <h1 className="text-2xl font-bold text-white drop-shadow-md hidden sm:flex items-center gap-2">EV-Boy Map</h1>
+          <button 
+             onClick={() => setIsMapPicking(!isMapPicking)}
+             className={`flex items-center justify-center p-3 backdrop-blur-xl rounded-xl text-white shadow-lg transition-all active:scale-95 border ${isMapPicking ? 'bg-emerald-400 text-slate-900 border-emerald-400' : 'bg-slate-900/60 hover:bg-white/10 border-white/10'}`} 
+             title="Pick Custom Origin"
+          >
+             <MapPin size={24} />
+          </button>
+          <h1 className="text-2xl font-bold text-white drop-shadow-md hidden sm:flex items-center gap-2">EV-Boy Heatmap</h1>
         </div>
         
         <div className="flex gap-4 pointer-events-auto">
           {(loading || loadingSingle) && (
-            <span className="flex items-center gap-2 bg-neutral-900/80 px-4 py-2 rounded-full border border-neutral-700 text-ev-green text-sm font-medium shadow-lg backdrop-blur animate-pulse">
+            <span className="flex items-center gap-2 bg-slate-900/80 px-4 py-2 rounded-full border border-white/10 text-emerald-400 text-sm font-medium shadow-lg backdrop-blur animate-pulse">
               <Activity size={16} /> {taskStatus || 'Syncing...'}
             </span>
           )}
@@ -137,13 +144,13 @@ export default function MapDashboard() {
 
       {/* Errors */}
       {(error || errorSingle) && (
-        <div className="absolute top-20 right-4 z-50 bg-red-500/90 backdrop-blur-md text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-3">
-          <AlertCircle size={20} />
+        <div className="absolute top-20 right-4 z-50 bg-slate-900/60 backdrop-blur-xl border border-red-500/50 text-white px-4 py-3 rounded-lg shadow-2xl flex items-center gap-3">
+          <AlertCircle size={20} className="text-red-400" />
           <div>
-            <h4 className="font-bold text-sm">Error</h4>
+            <h4 className="font-bold text-sm text-red-400">Error</h4>
             <p className="text-xs opacity-90">{error || errorSingle}</p>
           </div>
-          <button onClick={() => { setError(null); setErrorSingle(null); }} className="ml-2 hover:bg-red-600 p-1 rounded transition">
+          <button onClick={() => { setError(null); setErrorSingle(null); }} className="ml-2 hover:bg-white/10 p-1 rounded transition">
             <X size={16} />
           </button>
         </div>
@@ -152,7 +159,7 @@ export default function MapDashboard() {
       {/* 3D Map */}
       <div className={`flex-1 relative transition-all ${isMapPicking ? 'cursor-crosshair' : ''}`}>
         {isMapPicking && (
-          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-10 bg-ev-yellow text-black font-bold px-6 py-2 rounded-full shadow-xl animate-pulse pointer-events-none">
+          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-10 bg-emerald-400 text-black font-bold px-6 py-2 rounded-full shadow-xl animate-pulse pointer-events-none mt-4">
             📍 Click anywhere on the map to drop a pin
           </div>
         )}
@@ -192,29 +199,29 @@ export default function MapDashboard() {
       />
 
       {/* Time Scrubber overlay */}
-      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-neutral-900/90 backdrop-blur-xl border border-neutral-700/50 p-5 rounded-2xl z-10 shadow-2xl text-white transition-opacity ${selectedSpot || isDashboardOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+      <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl bg-slate-900/60 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-10 shadow-2xl text-white transition-opacity ${selectedSpot || isDashboardOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
         
         {/* Date Time Configuration */}
-        <div className="flex gap-4 mb-5 pb-5 border-b border-neutral-800">
+        <div className="flex gap-4 mb-5 pb-5 border-b border-white/10">
           <div className="flex-1 flex flex-col">
             <label className="text-xs text-neutral-400 font-bold mb-1.5 flex items-center gap-1 uppercase tracking-wider"><Calendar size={12}/> Start Time</label>
-            <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 text-white p-2 rounded-lg text-sm focus:border-ev-green focus:outline-none transition-colors" />
+            <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full bg-slate-900/50 border border-white/10 text-white p-2 rounded-lg text-sm focus:border-emerald-400 focus:outline-none transition-colors" />
           </div>
           <div className="flex-1 flex flex-col">
             <label className="text-xs text-neutral-400 font-bold mb-1.5 flex items-center gap-1 uppercase tracking-wider"><Calendar size={12}/> End Time</label>
-            <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full bg-neutral-950 border border-neutral-800 text-white p-2 rounded-lg text-sm focus:border-ev-green focus:outline-none transition-colors" />
+            <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full bg-slate-900/50 border border-white/10 text-white p-2 rounded-lg text-sm focus:border-emerald-400 focus:outline-none transition-colors" />
           </div>
         </div>
 
         {/* Timeline Slider */}
         <div className="flex justify-between items-center mb-4">
           <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">Time of Day</span>
-          <span className="text-2xl font-black text-ev-green tracking-tight">{formatSelectedTime(selectedTime)}</span>
+          <span className="text-2xl font-black text-emerald-400 tracking-tight">{formatSelectedTime(selectedTime)}</span>
         </div>
         <input 
           type="range" min={0} max={availableTimes.length - 1} value={currentTimeIndex} 
           onChange={(e) => setTimeIndex(Number(e.target.value))}
-          className="w-full h-2 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-ev-green outline-none"
+          className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400 outline-none"
         />
         <div className="flex justify-between mt-3 text-[10px] font-bold text-neutral-500 tracking-widest uppercase">
           <span>{formatSelectedTime(availableTimes[0])}</span>
