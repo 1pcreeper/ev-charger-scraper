@@ -36,7 +36,7 @@ export default function MapDashboard() {
   const [showHA, setShowHA] = useState(false);
 
   const handleGeoFetch = async (radiusMeters: number, isHA: boolean) => {
-    if (!pickedCoords) {
+    if (!isHA && !pickedCoords) {
       alert("Please select a coordinate on the map first (Click 'Drop Pin')");
       return;
     }
@@ -44,13 +44,16 @@ export default function MapDashboard() {
     setShowHA(isHA); // Toggle HA UI badging
     setIsSidebarOpen(false); // Close sidebar to see map
     
+    // For HA, we don't need pickedCoords, so just pass zeros to bypass type issues 
+    // (the hook ignores them when isHA=true)
     const result = await fetchSpots({
-      long: pickedCoords.long,
-      lat: pickedCoords.lat,
+      long: pickedCoords?.long || 0,
+      lat: pickedCoords?.lat || 0,
       radiusMeters,
       startTime: new Date(startTime).toISOString(),
       endTime: new Date(endTime).toISOString()
-    });
+    }, isHA);
+    
     if (result.success && result.data) {
       await saveHistory('latest-geo', result.data);
     }

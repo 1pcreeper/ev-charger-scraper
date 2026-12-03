@@ -136,7 +136,7 @@ export default function SidebarNav({ isOpen, onClose, onGeoFetch, onSingleSpotFe
           {activeTab === 'ha' && (
             <div className="p-4 border-t border-white/10 bg-slate-900/30 space-y-4">
                <p className="text-xs text-neutral-400">
-                Uses the picked Geo coordinates and radius to fetch spots, then cross-references against the 27 hardcoded Housing Authority zones.
+                Scans all 27 Housing Authority zones simultaneously using their hardcoded coordinates to find nearby chargers within the specified radius.
               </p>
 
               <div>
