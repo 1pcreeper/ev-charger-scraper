@@ -345,7 +345,9 @@ class SpotService():
                 history.append(ChargerHistorySnapshot(
                     time=s.search.search_at.isoformat(),
                     isAvailable=s.is_available,
-                    chargingStatus=s.actual_charging_status
+                    chargingStatus=s.actual_charging_status,
+                    chargingKw=float(s.charging_power_kw)
+                    if s.charging_power_kw is not None else None
                 ))
                 if s.charging_power_kw: latest_kw = float(s.charging_power_kw)
                 if s.charger_type: latest_type = s.charger_type

@@ -36,6 +36,8 @@ class ChargerHistorySnapshot(pydantic.BaseModel):
     is_available: bool = pydantic.Field(alias="isAvailable")
     charging_status: typing.Optional[str] = pydantic.Field(
         alias="chargingStatus")
+    charging_kw: typing.Optional[float] = pydantic.Field(
+        alias="chargingKw")
 
 
 class SpotChargerDetailDTO(pydantic.BaseModel):

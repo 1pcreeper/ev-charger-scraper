@@ -21,6 +21,7 @@ export interface ChargerHistorySnapshot {
   time: string;
   isAvailable: boolean;
   chargingStatus: string | null;
+  chargingKw: number | null;
 }
 
 export interface SpotChargerDetailDTO {
