@@ -1,0 +1,93 @@
+server:
+  port: ${DOMAIN_SERVICE_SERVER_PORT:8080}
+  servlet:
+    context-path: ${DOMAIN_SERVICE_SERVLET_CONTEXT_PATH:/api/v1}
+  tomcat:
+    max-http-form-post-size: ${DOMAIN_SERVICE_HTTP_POST_MAX_SIZE:10MB}
+spring:
+  application:
+    name: domain-service
+  servlet:
+    multipart:
+      max-file-size: ${DOMAIN_SERVICE_FILE_MAX_SIZE:10MB}
+      max-request-size: ${DOMAIN_SERVICE_FILE_MAX_SIZE:10MB}
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: ${DOMAIN_SERVICE_FEIGN_CONNECT_TIMEOUT_MILLIS:5000}
+            read-timeout: ${DOMAIN_SERVICE_FEIGN_READ_TIMEOUT_MILLIS:10000}
+          ev-boy-scraper:
+            connect-timeout: ${DOMAIN_SERVICE_SCRAPER_CONNECT_TIMEOUT_MILLIS:5000}
+            read-timeout: ${DOMAIN_SERVICE_SCRAPER_READ_TIMEOUT_MILLIS:90000}
+  data:
+    web:
+      pageable:
+        default-page-size: ${DOMAIN_SERVICE_PAGE_DEFAULT_SIZE:20}
+        max-page-size: ${DOMAIN_SERVICE_PAGE_MAX_SIZE:100}
+  jpa:
+    hibernate.ddl-auto: none
+    properties:
+      hibernate.jdbc.time_zone: UTC
+      hibernate.jdbc.batch_size: 200
+      hibernate.order_inserts: true
+      hibernate.order_updates: true
+  datasource:
+    url: jdbc:postgresql://${DOMAIN_SERVICE_DB_SERVER_HOST:localhost}:${DOMAIN_SERVICE_DB_SERVER_PORT:5432}/${DOMAIN_SERVICE_DB_NAME:evboy_db}
+    username: ${DOMAIN_SERVICE_DB_USER}
+    password: ${DOMAIN_SERVICE_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+cors:
+  allowed-origins: ${DOMAIN_SERVICE_ALLOWED_ORIGINS:http://localhost:5173}
+jwt:
+  secret: ${DOMAIN_SERVICE_JWT_SECRET}
+auth:
+  issuer: ${DOMAIN_SERVICE_JWT_ISSUER:domain-service}
+  audience: ${DOMAIN_SERVICE_JWT_AUDIENCE:domain-api}
+  access-token-ttl: ${DOMAIN_SERVICE_JWT_EXPIRATION_MILLIS:900000}
+  refresh-token-ttl: ${DOMAIN_SERVICE_REFRESH_EXPIRATION_MILLIS:604800000}
+  cookie:
+    access-name: ${DOMAIN_SERVICE_ACCESS_COOKIE_NAME:domain_access}
+    refresh-name: ${DOMAIN_SERVICE_REFRESH_COOKIE_NAME:domain_refresh}
+    access-path: /
+    refresh-path: ${DOMAIN_SERVICE_REFRESH_COOKIE_PATH:${DOMAIN_SERVICE_SERVLET_CONTEXT_PATH:/api/v1}/auth/refresh}
+    same-site: ${DOMAIN_SERVICE_COOKIE_SAME_SITE:Strict}
+    secure: ${DOMAIN_SERVICE_COOKIE_SECURE:false}
+file-storage:
+  enabled: ${DOMAIN_SERVICE_FILE_STORAGE_ENABLED:true}
+  provider: ${DOMAIN_SERVICE_FILE_STORAGE_PROVIDER:local}
+  root: ${DOMAIN_SERVICE_FILE_STORAGE_ROOT:./data/files}
+  max-file-size: ${DOMAIN_SERVICE_FILE_MAX_SIZE:10MB}
+  max-image-size: ${DOMAIN_SERVICE_IMAGE_MAX_SIZE:2MB}
+  max-image-dimension: ${DOMAIN_SERVICE_IMAGE_MAX_DIMENSION:8000}
+cache:
+  caffeine:
+    maximum-size: ${DOMAIN_SERVICE_CACHE_MAXIMUM_SIZE:10000}
+    expire-after-write: ${DOMAIN_SERVICE_CACHE_EXPIRE_AFTER_WRITE:30m}
+bootstrap:
+  root:
+    enabled: ${DOMAIN_SERVICE_ROOT_BOOTSTRAP_ENABLED:true}
+    password: ${DOMAIN_SERVICE_ROOT_PASSWORD:}
+  predefined-users:
+    enabled: ${EVBOY_PREDEFINED_USERS_ENABLED:true}
+    admin-password: ${EVBOY_PREDEFINED_ADMIN_PASSWORD:}
+    staff-password: ${EVBOY_PREDEFINED_STAFF_PASSWORD:}
+    boss-password: ${EVBOY_PREDEFINED_BOSS_PASSWORD:}
+service:
+  logging:
+    enabled: ${DOMAIN_SERVICE_AOP_LOGGING_ENABLED:true}
+feign:
+  logging-level: ${DOMAIN_SERVICE_FEIGN_LOG_LEVEL:BASIC}
+clients:
+  scraper:
+    url: ${EVBOY_SCRAPER_BASE_URL:http://localhost:5001}
+    api-key: ${EVBOY_SCRAPER_API_KEY:}
+evboy:
+  scraper:
+    scheduling-enabled: ${EVBOY_SCRAPER_SCHEDULING_ENABLED:true}
+    run-on-startup: ${EVBOY_SCRAPER_RUN_ON_STARTUP:false}
+    interval-ms: ${EVBOY_SCRAPER_INTERVAL_MS:900000}
+    timezone: ${EVBOY_TIMEZONE:Asia/Hong_Kong}

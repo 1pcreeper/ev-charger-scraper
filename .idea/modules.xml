@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/david-ev-boy-data-collector.iml" filepath="$PROJECT_DIR$/.idea/david-ev-boy-data-collector.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/ev-charger-scraper.iml" filepath="$PROJECT_DIR$/.idea/ev-charger-scraper.iml" />
     </modules>
   </component>
 </project>

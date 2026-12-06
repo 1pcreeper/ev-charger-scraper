@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/changes/01-create-table.sql
+  - include:
+      file: db/changelog/changes/02-ev-boy-schema.sql
+  - include:
+      file: db/changelog/changes/03-seed-ha-zones.sql
