@@ -210,7 +210,7 @@ export default function Heatmap3D({
       }),
       new TextLayer<RankedSpotItem>({
         id: 'top-10-spot-labels',
-        visible: showSpotPins && rankedSpots.length > 0,
+        visible: rankedSpots.length > 0,
         data: rankedSpots,
         pickable: false,
         characterSet: 'auto',
@@ -233,7 +233,7 @@ export default function Heatmap3D({
       }),
       new TextLayer<SpotUsageSummaryDTO>({
         id: 'charger-spot-name-label',
-        visible: showSpotPins,
+        visible: Boolean(hoveredSpot),
         data: hoveredSpot ? [hoveredSpot] : [],
         pickable: false,
         characterSet: 'auto',
@@ -290,7 +290,6 @@ export default function Heatmap3D({
           aria-pressed={showSpotPins}
           onClick={() => {
             setShowSpotPins((current) => !current);
-            setHoveredSpot(null);
           }}
           className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
         >
@@ -334,7 +333,7 @@ export default function Heatmap3D({
           const usage = period ? `${Math.round(period.avgUsageRate * 100)}%` : 'No data';
           const charging = period ? `${period.totalChargingKw.toFixed(1)} kW` : 'No data';
           const hrsDay = period
-            ? `${period.chargingHoursPerDay.toFixed(1)} charger-hrs/day (${period.hoursPerBayPerDay.toFixed(1)} hrs/bay)`
+            ? `${period.hoursPerBayPerDay.toFixed(1)} hrs/day (Total: ${period.chargingHoursPerDay.toFixed(1)} bay-hrs)`
             : 'No data';
           const inUse = period
             ? `${period.avgInUse.toFixed(2)} / ${spot.totalChargers} chargers`

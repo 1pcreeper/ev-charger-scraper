@@ -62,7 +62,7 @@ export function getMetricValue(
     avgChargingKw: number;
     avgInUse: number;
     avgUsageRate: number;
-    chargingHoursPerDay?: number;
+    hoursPerBayPerDay?: number;
   }
 ): number {
   switch (metric) {
@@ -73,7 +73,7 @@ export function getMetricValue(
     case 'usageRate':
       return Number((values.avgUsageRate * 100).toFixed(1));
     case 'chargingHoursPerDay':
-      return values.chargingHoursPerDay ?? Number((values.avgInUse * 24).toFixed(2));
+      return values.hoursPerBayPerDay ?? Number((values.avgUsageRate * 24).toFixed(2));
   }
 }
 
@@ -86,7 +86,7 @@ export function getPeriodHeatmapValue(
     avgChargingKw: period.totalChargingKw,
     avgInUse: period.avgInUse,
     avgUsageRate: period.avgUsageRate,
-    chargingHoursPerDay: period.chargingHoursPerDay,
+    hoursPerBayPerDay: period.hoursPerBayPerDay,
   });
 }
 
