@@ -329,7 +329,9 @@ export default function SpotDetailPanel({
                     </p>
                     <p className="text-xl font-black text-amber-300 mt-1">
                       {selectedPeriodUsage
-                        ? `${Math.round(selectedPeriodUsage.avgUsageRate * 100)}% (${selectedPeriodUsage.totalChargingKw.toFixed(1)} kW)`
+                        ? selectedPeriodKey === 'OVERALL'
+                          ? `${selectedPeriodUsage.chargingHoursPerDay.toFixed(1)} hrs/day (${Math.round(selectedPeriodUsage.avgUsageRate * 100)}%)`
+                          : `${Math.round(selectedPeriodUsage.avgUsageRate * 100)}% (${selectedPeriodUsage.totalChargingKw.toFixed(1)} kW)`
                         : 'No data'}
                     </p>
                   </div>

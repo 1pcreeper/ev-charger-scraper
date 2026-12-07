@@ -151,6 +151,21 @@ class EvBoyPostgisIntegrationTest {
                 .andExpect(jsonPath("$.data.spots[0].periods[0].periodKey").value("2026120714"))
                 .andExpect(jsonPath("$.data.spots[0].periods[0].totalChargingKw").value(50.0));
 
+        // 5b. Verify OVERALL granularity (average charging hours per day)
+        mockMvc.perform(get("/spots/nearby")
+                        .param("lat", "22.1596")
+                        .param("lng", "113.5570")
+                        .param("radiusMeters", "1000")
+                        .param("start", "2026-12-07T00:00:00Z")
+                        .param("end", "2026-12-07T23:59:59Z")
+                        .param("granularity", "OVERALL")
+                        .cookie(staffCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.spots.length()").value(1))
+                .andExpect(jsonPath("$.data.spots[0].periods[0].periodKey").value("OVERALL"))
+                .andExpect(jsonPath("$.data.spots[0].periods[0].chargingHoursPerDay").value(24.0))
+                .andExpect(jsonPath("$.data.spots[0].periods[0].hoursPerBayPerDay").value(6.0));
+
         mockMvc.perform(get("/spots/ha-nearby")
                         .param("radiusMeters", "500")
                         .param("start", "2026-12-07T00:00:00Z")

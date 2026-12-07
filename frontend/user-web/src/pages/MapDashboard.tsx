@@ -22,6 +22,7 @@ import type {
   SpotSummaryDTO,
   SpotUsageSummaryDTO,
   TimeGranularity,
+  UsageMetric,
   UserPrincipalResponse,
 } from '../types/api';
 import {
@@ -45,6 +46,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
   const [error, setError] = useState<string | null>(null);
 
   const [granularity, setGranularity] = useState<TimeGranularity>('DAY');
+  const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>('chargingKw');
   const [timeIndex, setTimeIndex] = useState(0);
   const [selectedSpot, setSelectedSpot] = useState<SpotUsageSummaryDTO | null>(null);
   const [showHA, setShowHA] = useState(false);
@@ -187,6 +189,11 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
   const handleGranularityChange = (next: TimeGranularity) => {
     if (next === granularity) return;
     setGranularity(next);
+    if (next === 'OVERALL') {
+      setHeatmapMetric('chargingHoursPerDay');
+    } else if (heatmapMetric === 'chargingHoursPerDay') {
+      setHeatmapMetric('chargingKw');
+    }
     if (lastQuery?.kind === 'geo') {
       void executeGeoFetch(lastQuery.lat, lastQuery.lng, lastQuery.radiusMeters, next);
     } else if (lastQuery?.kind === 'ha') {
@@ -203,6 +210,9 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
   };
 
   const availablePeriods = useMemo(() => {
+    if (granularity === 'OVERALL') {
+      return ['OVERALL'];
+    }
     const keys = new Set<string>();
     spots.forEach((spot) => spot.periods.forEach((p) => keys.add(p.periodKey)));
     if (keys.size > 0) {
@@ -297,10 +307,13 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
           data={spots}
           haZones={haZones}
           selectedPeriodKey={selectedPeriodKey}
+          heatmapMetric={heatmapMetric}
+          onHeatmapMetricChange={setHeatmapMetric}
           onSpotSelect={setSelectedSpot}
           onMapClick={handleMapClick}
           showHA={showHA}
           pickedCoords={pickedCoords}
+          hideLegend={Boolean(selectedSpot || isScrapeModalOpen || isSidebarOpen)}
         />
       </div>
 
@@ -334,11 +347,11 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
 
       {/* Timeline Scrubber */}
       <div
-        className={`absolute bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-4xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-5 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${
+        className={`absolute bottom-5 left-1/2 -translate-x-1/2 md:left-[calc(50%+8.5rem)] w-[calc(100%-2rem)] md:w-[calc(100%-20rem)] max-w-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-4 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${
           selectedSpot || isScrapeModalOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
         }`}
       >
-        <div className="flex gap-4 mb-4 pb-4 border-b border-white/10">
+        <div className="flex gap-3 mb-3 pb-3 border-b border-white/10">
           <div className="flex-1 flex flex-col">
             <label className="text-xs text-neutral-400 font-bold mb-1 flex items-center gap-1 uppercase tracking-wider">
               <Calendar size={12} /> Start Time
@@ -347,7 +360,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
               type="datetime-local"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="w-full bg-slate-950/60 border border-white/10 text-white p-2 rounded-lg text-sm focus:border-emerald-400 focus:outline-none"
+              className="w-full bg-slate-950/60 border border-white/10 text-white p-1.5 rounded-lg text-xs focus:border-emerald-400 focus:outline-none"
             />
           </div>
           <div className="flex-1 flex flex-col">
@@ -358,71 +371,81 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
               type="datetime-local"
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
-              className="w-full bg-slate-950/60 border border-white/10 text-white p-2 rounded-lg text-sm focus:border-emerald-400 focus:outline-none"
+              className="w-full bg-slate-950/60 border border-white/10 text-white p-1.5 rounded-lg text-xs focus:border-emerald-400 focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-2">
           <span className="text-xs font-bold text-neutral-400 tracking-widest uppercase">
             Timeline
           </span>
           <div className="flex rounded-lg bg-slate-950/70 p-1 border border-white/10">
-            {(['DAY', 'HOUR'] as TimeGranularity[]).map((g) => (
+            {([
+              { key: 'DAY', label: 'Daily' },
+              { key: 'HOUR', label: 'Hourly' },
+              { key: 'OVERALL', label: 'Hours / Day' },
+            ] as { key: TimeGranularity; label: string }[]).map((item) => (
               <button
-                key={g}
+                key={item.key}
                 type="button"
                 disabled={loading}
-                onClick={() => handleGranularityChange(g)}
-                className={`px-4 py-1.5 rounded-md text-xs font-bold transition-colors disabled:opacity-50 ${
-                  granularity === g ? 'bg-emerald-400 text-slate-950' : 'text-neutral-400 hover:text-white'
+                onClick={() => handleGranularityChange(item.key)}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors disabled:opacity-50 ${
+                  granularity === item.key
+                    ? 'bg-emerald-400 text-slate-950'
+                    : 'text-neutral-400 hover:text-white'
                 }`}
               >
-                {g === 'DAY' ? 'Daily' : 'Hourly'}
+                {item.label}
               </button>
             ))}
           </div>
-          <span className="text-xl font-black text-emerald-400">
+          <span className="text-base font-black text-emerald-400">
             {formatPeriodKey(selectedPeriodKey)}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={currentTimeIndex === 0}
-            onClick={() => setTimeIndex((idx) => Math.max(0, idx - 1))}
-            className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, availablePeriods.length - 1)}
-            step={1}
-            value={currentTimeIndex}
-            onChange={(e) => setTimeIndex(Number(e.target.value))}
-            className="timeline-range w-full h-3 bg-slate-700 rounded-lg cursor-pointer outline-none"
-          />
-          <button
-            type="button"
-            disabled={currentTimeIndex >= availablePeriods.length - 1}
-            onClick={() =>
-              setTimeIndex((idx) => Math.min(availablePeriods.length - 1, idx + 1))
-            }
-            className="p-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-        <div className="flex justify-between items-center mt-2 text-[10px] font-bold text-neutral-500 uppercase">
-          <span>{formatPeriodKey(availablePeriods[0])}</span>
-          <span className="text-emerald-400 text-xs">
-            {currentTimeIndex + 1} / {availablePeriods.length}
-          </span>
-          <span>{formatPeriodKey(availablePeriods[availablePeriods.length - 1])}</span>
-        </div>
+        {granularity !== 'OVERALL' && (
+          <>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={currentTimeIndex === 0}
+                onClick={() => setTimeIndex((idx) => Math.max(0, idx - 1))}
+                className="p-1.5 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, availablePeriods.length - 1)}
+                step={1}
+                value={currentTimeIndex}
+                onChange={(e) => setTimeIndex(Number(e.target.value))}
+                className="timeline-range w-full h-3 bg-slate-700 rounded-lg cursor-pointer outline-none"
+              />
+              <button
+                type="button"
+                disabled={currentTimeIndex >= availablePeriods.length - 1}
+                onClick={() =>
+                  setTimeIndex((idx) => Math.min(availablePeriods.length - 1, idx + 1))
+                }
+                className="p-1.5 rounded-lg bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-30"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+            <div className="flex justify-between items-center mt-1.5 text-[10px] font-bold text-neutral-500 uppercase">
+              <span>{formatPeriodKey(availablePeriods[0])}</span>
+              <span className="text-emerald-400 text-xs">
+                {currentTimeIndex + 1} / {availablePeriods.length}
+              </span>
+              <span>{formatPeriodKey(availablePeriods[availablePeriods.length - 1])}</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

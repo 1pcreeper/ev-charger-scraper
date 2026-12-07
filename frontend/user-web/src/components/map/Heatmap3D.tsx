@@ -6,8 +6,13 @@ import Map from 'react-map-gl/mapbox';
 import { Eye, EyeOff } from 'lucide-react';
 import type { MapViewState, PickingInfo } from '@deck.gl/core';
 import type { HaZoneDTO, SpotUsageSummaryDTO, UsageMetric } from '../../types/api';
-import { getPeriodUsage } from '../../utils/usage';
+import {
+  formatHeatmapMetricValue,
+  getPeriodHeatmapValue,
+  getPeriodUsage,
+} from '../../utils/usage';
 import UsageMetricSwitch from '../ui/UsageMetricSwitch';
+import MapLegend, { type RankedSpotItem } from './MapLegend';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
 const MAPBOX_ACCESS_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
@@ -24,35 +29,55 @@ interface Heatmap3DProps {
   data: SpotUsageSummaryDTO[];
   haZones: HaZoneDTO[];
   selectedPeriodKey: string;
+  heatmapMetric: UsageMetric;
+  onHeatmapMetricChange: (metric: UsageMetric) => void;
   onSpotSelect: (spot: SpotUsageSummaryDTO | null) => void;
   onMapClick: (lat: number, lng: number) => void;
   showHA: boolean;
   pickedCoords: { lat: number; lng: number } | null;
+  hideLegend?: boolean;
 }
 
 export default function Heatmap3D({
   data,
   haZones,
   selectedPeriodKey,
+  heatmapMetric,
+  onHeatmapMetricChange,
   onSpotSelect,
   onMapClick,
   showHA,
   pickedCoords,
+  hideLegend = false,
 }: Heatmap3DProps) {
   const [hoveredSpot, setHoveredSpot] = useState<SpotUsageSummaryDTO | null>(null);
-  const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>('chargingKw');
   const [showSpotPins, setShowSpotPins] = useState(true);
+
+  const rankedSpots = useMemo<RankedSpotItem[]>(() => {
+    return data
+      .map((spot) => ({
+        spot,
+        value: getPeriodHeatmapValue(heatmapMetric, getPeriodUsage(spot, selectedPeriodKey)),
+      }))
+      .filter((entry) => entry.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10)
+      .map((entry, idx) => ({
+        rank: idx + 1,
+        spot: entry.spot,
+        value: entry.value,
+      }));
+  }, [data, selectedPeriodKey, heatmapMetric]);
+
+  const top5Spots = useMemo(() => rankedSpots.slice(0, 5), [rankedSpots]);
 
   const layers = useMemo(() => {
     const updateHoveredSpot = (spot: SpotUsageSummaryDTO | null) => {
       setHoveredSpot((current) => (current?.spotId === spot?.spotId ? current : spot));
     };
 
-    const getUsageMetric = (spot: SpotUsageSummaryDTO) => {
-      const period = getPeriodUsage(spot, selectedPeriodKey);
-      if (!period) return 0;
-      return heatmapMetric === 'chargingKw' ? period.totalChargingKw : period.avgInUse;
-    };
+    const getUsageMetric = (spot: SpotUsageSummaryDTO) =>
+      getPeriodHeatmapValue(heatmapMetric, getPeriodUsage(spot, selectedPeriodKey));
 
     const layerList: any[] = [
       new HexagonLayer<SpotUsageSummaryDTO>({
@@ -183,6 +208,29 @@ export default function Heatmap3D({
           return true;
         },
       }),
+      new TextLayer<RankedSpotItem>({
+        id: 'top-10-spot-labels',
+        visible: showSpotPins && rankedSpots.length > 0,
+        data: rankedSpots,
+        pickable: false,
+        characterSet: 'auto',
+        parameters: { depthCompare: 'always', depthWriteEnabled: false },
+        getPosition: (item) => [item.spot.longitude, item.spot.latitude],
+        getText: (item) =>
+          `#${item.rank} ${item.spot.spotName} • ${formatHeatmapMetricValue(heatmapMetric, item.value)}`,
+        getSize: 12,
+        sizeUnits: 'pixels',
+        getColor: [248, 250, 252],
+        getTextAnchor: 'start',
+        getAlignmentBaseline: 'center',
+        getPixelOffset: [14, 0],
+        background: true,
+        getBackgroundColor: [15, 23, 42, 225],
+        backgroundPadding: [6, 3, 6, 3],
+        updateTriggers: {
+          getText: [heatmapMetric, selectedPeriodKey],
+        },
+      }),
       new TextLayer<SpotUsageSummaryDTO>({
         id: 'charger-spot-name-label',
         visible: showSpotPins,
@@ -191,8 +239,13 @@ export default function Heatmap3D({
         characterSet: 'auto',
         parameters: { depthCompare: 'always', depthWriteEnabled: false },
         getPosition: (spot) => [spot.longitude, spot.latitude],
-        getText: (spot) => spot.spotName,
-        getSize: 16,
+        getText: (spot) => {
+          const val = getPeriodHeatmapValue(heatmapMetric, getPeriodUsage(spot, selectedPeriodKey));
+          return val > 0
+            ? `${spot.spotName} (${formatHeatmapMetricValue(heatmapMetric, val)})`
+            : spot.spotName;
+        },
+        getSize: 15,
         sizeUnits: 'pixels',
         getColor: [255, 255, 255],
         getTextAnchor: 'middle',
@@ -201,11 +254,25 @@ export default function Heatmap3D({
         background: true,
         getBackgroundColor: [2, 6, 23, 245],
         backgroundPadding: [10, 7, 10, 7],
+        updateTriggers: {
+          getText: [heatmapMetric, selectedPeriodKey],
+        },
       })
     );
 
     return layerList;
-  }, [data, haZones, selectedPeriodKey, onSpotSelect, showHA, pickedCoords, hoveredSpot, heatmapMetric, showSpotPins]);
+  }, [
+    data,
+    haZones,
+    rankedSpots,
+    selectedPeriodKey,
+    onSpotSelect,
+    showHA,
+    pickedCoords,
+    hoveredSpot,
+    heatmapMetric,
+    showSpotPins,
+  ]);
 
   return (
     <div className="relative w-full h-full">
@@ -213,7 +280,11 @@ export default function Heatmap3D({
         <span className="text-[10px] font-bold text-neutral-300 tracking-widest uppercase">
           Heatmap metric
         </span>
-        <UsageMetricSwitch value={heatmapMetric} onChange={setHeatmapMetric} />
+        <UsageMetricSwitch
+          value={heatmapMetric}
+          onChange={onHeatmapMetricChange}
+          includeHoursPerDay
+        />
         <button
           type="button"
           aria-pressed={showSpotPins}
@@ -227,6 +298,18 @@ export default function Heatmap3D({
           {showSpotPins ? 'Hide Spot Pins' : 'Show Spot Pins'}
         </button>
       </div>
+
+      {!hideLegend && (
+        <div className="absolute bottom-52 md:bottom-5 left-4 z-30">
+          <MapLegend
+            showHA={showHA}
+            heatmapMetric={heatmapMetric}
+            top5Spots={top5Spots}
+            onSpotSelect={(spot) => onSpotSelect(spot)}
+          />
+        </div>
+      )}
+
       <DeckGL
         initialViewState={INITIAL_VIEW_STATE}
         controller={true}
@@ -241,11 +324,7 @@ export default function Heatmap3D({
           if (object.points && object.points.length > 0) {
             const count = object.points.length;
             const metricValue = object.elevationValue ?? object.colorValue ?? 0;
-            const metricText =
-              heatmapMetric === 'chargingKw'
-                ? `Charging: ${metricValue.toFixed(1)} kW`
-                : `Avg. chargers in use: ${metricValue.toFixed(2)}`;
-            return `Hexagon Area\n${count} Spots\n${metricText}`;
+            return `Hexagon Area\n${count} Spots\n${formatHeatmapMetricValue(heatmapMetric, metricValue)}`;
           }
           if (!object.spotId && object.zoneCode) {
             return `HA Zone [${object.zoneCode}]\n${object.name}`;
@@ -254,9 +333,14 @@ export default function Heatmap3D({
           const period = getPeriodUsage(spot, selectedPeriodKey);
           const usage = period ? `${Math.round(period.avgUsageRate * 100)}%` : 'No data';
           const charging = period ? `${period.totalChargingKw.toFixed(1)} kW` : 'No data';
-          const inUse = period ? `${period.avgInUse.toFixed(2)} / ${spot.totalChargers} chargers` : 'No data';
+          const hrsDay = period
+            ? `${period.chargingHoursPerDay.toFixed(1)} charger-hrs/day (${period.hoursPerBayPerDay.toFixed(1)} hrs/bay)`
+            : 'No data';
+          const inUse = period
+            ? `${period.avgInUse.toFixed(2)} / ${spot.totalChargers} chargers`
+            : 'No data';
           const zoneText = spot.linkedZoneName ? `\nZone: ${spot.linkedZoneName}` : '';
-          return `[${spot.spotId}] ${spot.spotName}\nCharging: ${charging}\nIn use: ${inUse}\nUtilization: ${usage}${zoneText}`;
+          return `[${spot.spotId}] ${spot.spotName}\nHours/Day: ${hrsDay}\nCharging: ${charging}\nIn use: ${inUse}\nUtilization: ${usage}${zoneText}`;
         }}
       >
         {MAPBOX_ACCESS_TOKEN ? (

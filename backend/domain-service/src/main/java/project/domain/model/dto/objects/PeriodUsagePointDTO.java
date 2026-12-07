@@ -16,5 +16,7 @@ public class PeriodUsagePointDTO {
     private double avgUsageRate;
     private double avgInUse;
     private double totalChargingKw;
+    private double chargingHoursPerDay;
+    private double hoursPerBayPerDay;
     private List<ChargerTierUsageDTO> chargerTiers;
 }

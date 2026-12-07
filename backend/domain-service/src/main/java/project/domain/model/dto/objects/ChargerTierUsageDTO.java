@@ -18,6 +18,8 @@ public class ChargerTierUsageDTO {
     private double avgUsageRate;
     private double avgInUse;
     private double avgChargingKw;
+    private double chargingHoursPerDay;
+    private double hoursPerBayPerDay;
     private long totalSamples;
     private long inUseSamples;
 }

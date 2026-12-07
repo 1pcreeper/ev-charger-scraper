@@ -153,9 +153,14 @@ public class JdbcEvBoyAnalyticsRepository {
         if (spotIds.isEmpty()) {
             return List.of();
         }
-        String periodExpr = granularity == TimeGranularity.HOUR
-                ? "to_char(h.hour_bucket AT TIME ZONE :timezone, 'YYYYMMDDHH24')"
-                : "to_char(h.local_date, 'YYYYMMDD')";
+        String periodExpr = switch (granularity) {
+            case HOUR -> "to_char(h.hour_bucket AT TIME ZONE :timezone, 'YYYYMMDDHH24')";
+            case DAY -> "to_char(h.local_date, 'YYYYMMDD')";
+            case OVERALL -> "'OVERALL'";
+        };
+
+        String groupByPeriod = granularity == TimeGranularity.OVERALL ? "" : "period_key, ";
+        String orderByPeriod = granularity == TimeGranularity.OVERALL ? "" : "period_key ASC, ";
 
         String sql = """
                 SELECT
@@ -171,9 +176,9 @@ public class JdbcEvBoyAnalyticsRepository {
                 WHERE h.spot_id IN (:spotIds)
                   AND h.hour_bucket >= date_trunc('hour', CAST(:startTime AS timestamptz))
                   AND h.hour_bucket <= CAST(:endTime AS timestamptz)
-                GROUP BY h.spot_id, period_key, h.charger_type, h.power_kw
-                ORDER BY h.spot_id ASC, period_key ASC, h.power_kw DESC, h.charger_type ASC
-                """.formatted(periodExpr);
+                GROUP BY h.spot_id, %sh.charger_type, h.power_kw
+                ORDER BY h.spot_id ASC, %sh.power_kw DESC, h.charger_type ASC
+                """.formatted(periodExpr, groupByPeriod, orderByPeriod);
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("spotIds", spotIds)

@@ -1,6 +1,6 @@
-export type TimeGranularity = 'DAY' | 'HOUR';
+export type TimeGranularity = 'DAY' | 'HOUR' | 'OVERALL';
 export type DayTypeFilter = 'ALL' | 'WEEKDAY' | 'WEEKEND';
-export type UsageMetric = 'chargingKw' | 'inUse' | 'usageRate';
+export type UsageMetric = 'chargingKw' | 'inUse' | 'usageRate' | 'chargingHoursPerDay';
 
 export interface APIBaseResponse<T> {
   success: boolean;
@@ -34,6 +34,8 @@ export interface ChargerTierUsageDTO {
   avgUsageRate: number;
   avgInUse: number;
   avgChargingKw: number;
+  chargingHoursPerDay: number;
+  hoursPerBayPerDay: number;
   totalSamples: number;
   inUseSamples: number;
 }
@@ -43,6 +45,8 @@ export interface PeriodUsagePointDTO {
   avgUsageRate: number;
   avgInUse: number;
   totalChargingKw: number;
+  chargingHoursPerDay: number;
+  hoursPerBayPerDay: number;
   chargerTiers: ChargerTierUsageDTO[];
 }
 

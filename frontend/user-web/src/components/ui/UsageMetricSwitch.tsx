@@ -4,16 +4,21 @@ interface UsageMetricSwitchProps {
   value: UsageMetric;
   onChange: (metric: UsageMetric) => void;
   includeRate?: boolean;
+  includeHoursPerDay?: boolean;
 }
 
 export default function UsageMetricSwitch({
   value,
   onChange,
   includeRate = false,
+  includeHoursPerDay = false,
 }: UsageMetricSwitchProps) {
   const options: { value: UsageMetric; label: string }[] = [
     { value: 'chargingKw', label: 'Charging kW' },
     { value: 'inUse', label: 'Chargers in use' },
+    ...(includeHoursPerDay
+      ? [{ value: 'chargingHoursPerDay' as const, label: 'Hrs / Day' }]
+      : []),
     ...(includeRate ? [{ value: 'usageRate' as const, label: 'Utilization %' }] : []),
   ];
 

@@ -24,6 +24,9 @@ export function getPeriodUsage(
 }
 
 export function formatPeriodKey(periodKey: string): string {
+  if (periodKey === 'OVERALL') {
+    return 'Avg Hours / Day (Full Range)';
+  }
   if (/^\d{10}$/.test(periodKey)) {
     return `${periodKey.slice(6, 8)}/${periodKey.slice(4, 6)}/${periodKey.slice(0, 4)} ${periodKey.slice(8, 10)}:00`;
   }
@@ -55,7 +58,12 @@ export function formatHktPeriodKeyFromInstant(isoInstant: string, hourly: boolea
 
 export function getMetricValue(
   metric: UsageMetric,
-  values: { avgChargingKw: number; avgInUse: number; avgUsageRate: number }
+  values: {
+    avgChargingKw: number;
+    avgInUse: number;
+    avgUsageRate: number;
+    chargingHoursPerDay?: number;
+  }
 ): number {
   switch (metric) {
     case 'chargingKw':
@@ -64,6 +72,34 @@ export function getMetricValue(
       return values.avgInUse;
     case 'usageRate':
       return Number((values.avgUsageRate * 100).toFixed(1));
+    case 'chargingHoursPerDay':
+      return values.chargingHoursPerDay ?? Number((values.avgInUse * 24).toFixed(2));
+  }
+}
+
+export function getPeriodHeatmapValue(
+  metric: UsageMetric,
+  period: PeriodUsagePointDTO | null
+): number {
+  if (!period) return 0;
+  return getMetricValue(metric, {
+    avgChargingKw: period.totalChargingKw,
+    avgInUse: period.avgInUse,
+    avgUsageRate: period.avgUsageRate,
+    chargingHoursPerDay: period.chargingHoursPerDay,
+  });
+}
+
+export function formatHeatmapMetricValue(metric: UsageMetric, value: number): string {
+  switch (metric) {
+    case 'chargingKw':
+      return `${value.toFixed(1)} kW`;
+    case 'inUse':
+      return `${value.toFixed(2)} in use`;
+    case 'usageRate':
+      return `${value.toFixed(1)}%`;
+    case 'chargingHoursPerDay':
+      return `${value.toFixed(1)} hrs/day`;
   }
 }
 

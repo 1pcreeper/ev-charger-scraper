@@ -213,6 +213,8 @@ public class EvBoySpotService {
                     .avgUsageRate(round(usageRate, 4))
                     .avgInUse(round(avgInUse, 2))
                     .avgChargingKw(round(avgKw, 2))
+                    .chargingHoursPerDay(round(avgInUse * 24.0, 2))
+                    .hoursPerBayPerDay(round(usageRate * 24.0, 2))
                     .totalSamples(r.totalSamples())
                     .inUseSamples(r.inUseSamples())
                     .build());
@@ -224,6 +226,8 @@ public class EvBoySpotService {
                 .avgUsageRate(round(overallRate, 4))
                 .avgInUse(round(totalAvgInUse, 2))
                 .totalChargingKw(round(totalChargingKw, 2))
+                .chargingHoursPerDay(round(totalAvgInUse * 24.0, 2))
+                .hoursPerBayPerDay(round(overallRate * 24.0, 2))
                 .chargerTiers(tiers)
                 .build();
     }
