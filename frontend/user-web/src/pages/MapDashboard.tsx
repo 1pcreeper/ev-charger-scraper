@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -10,7 +10,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import Heatmap3D from '../components/map/Heatmap3D';
+import Heatmap3D, { type MapFocusTarget } from '../components/map/Heatmap3D';
 import SidebarNav from '../components/ui/SidebarNav';
 import SpotDetailPanel from '../components/ui/SpotDetailPanel';
 import ScrapeHistoryModal from '../components/ui/ScrapeHistoryModal';
@@ -39,33 +39,77 @@ interface MapDashboardProps {
 export default function MapDashboard({ principal, onLogout }: MapDashboardProps) {
   const isAdmin = principal.roles.includes('ADMIN');
 
+  const urlConfig = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const zone = params.get('zone')?.trim() || undefined;
+    const capture = params.get('capture') === '1' || params.get('capture') === 'true';
+    const rawRadius = Number(params.get('radius'));
+    const radius = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1000;
+    const rawZoom = Number(params.get('zoom'));
+    const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 15.0;
+    const rawGran = params.get('granularity')?.toUpperCase();
+    const granularityParam: TimeGranularity =
+      rawGran === 'DAY' || rawGran === 'HOUR' || rawGran === 'OVERALL'
+        ? rawGran
+        : zone || capture
+        ? 'OVERALL'
+        : 'DAY';
+    const rawMetric = params.get('metric');
+    const metricParam: UsageMetric =
+      rawMetric === 'chargingKw' ||
+      rawMetric === 'usageRate' ||
+      rawMetric === 'chargingHoursPerDay'
+        ? rawMetric
+        : granularityParam === 'OVERALL'
+        ? 'chargingHoursPerDay'
+        : 'chargingKw';
+    const startParam = params.get('start') || undefined;
+    const endParam = params.get('end') || undefined;
+    return {
+      zone,
+      capture,
+      radius,
+      zoom,
+      granularity: granularityParam,
+      metric: metricParam,
+      start: startParam,
+      end: endParam,
+    };
+  }, []);
+
   const [spots, setSpots] = useState<SpotUsageSummaryDTO[]>([]);
   const [haZones, setHaZones] = useState<HaZoneDTO[]>([]);
   const [latestScrape, setLatestScrape] = useState<ScrapeRunDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [granularity, setGranularity] = useState<TimeGranularity>('DAY');
-  const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>('chargingKw');
+  const [granularity, setGranularity] = useState<TimeGranularity>(urlConfig.granularity);
+  const [heatmapMetric, setHeatmapMetric] = useState<UsageMetric>(urlConfig.metric);
   const [timeIndex, setTimeIndex] = useState(0);
   const [selectedSpot, setSelectedSpot] = useState<SpotUsageSummaryDTO | null>(null);
-  const [showHA, setShowHA] = useState(false);
+  const [showHA, setShowHA] = useState(Boolean(urlConfig.zone));
+  const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
+  const autoTriggeredZoneRef = useRef(false);
 
-  const yesterday = useMemo(() => {
+  const defaultStartDate = useMemo(() => {
     const d = new Date();
-    d.setDate(d.getDate() - 1);
+    d.setDate(d.getDate() - (urlConfig.capture || urlConfig.zone ? 7 : 1));
     return d;
-  }, []);
-  const [startTime, setStartTime] = useState(() => formatForInput(yesterday));
-  const [endTime, setEndTime] = useState(() => formatForInput(new Date()));
+  }, [urlConfig.capture, urlConfig.zone]);
+  const [startTime, setStartTime] = useState(() => urlConfig.start ?? formatForInput(defaultStartDate));
+  const [endTime, setEndTime] = useState(() => urlConfig.end ?? formatForInput(new Date()));
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(!urlConfig.capture && !urlConfig.zone);
   const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
   const [isMapPicking, setIsMapPicking] = useState(false);
-  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>({
-    lat: 22.3193,
-    lng: 114.1694,
-  });
+  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>(
+    urlConfig.capture || urlConfig.zone
+      ? null
+      : {
+          lat: 22.3193,
+          lng: 114.1694,
+        }
+  );
 
   const [lastQuery, setLastQuery] = useState<
     | { kind: 'geo'; lat: number; lng: number; radiusMeters: number }
@@ -126,11 +170,27 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
     async (
       radiusMeters: number,
       zoneCode: string | undefined,
-      nextGranularity: TimeGranularity
+      nextGranularity: TimeGranularity,
+      zonesList: HaZoneDTO[] = haZones
     ) => {
       setLoading(true);
       setError(null);
       try {
+        if (zoneCode) {
+          const targetZone = zonesList.find((z) => z.zoneCode === zoneCode);
+          if (targetZone) {
+            setFocusTarget({
+              latitude: targetZone.latitude,
+              longitude: targetZone.longitude,
+              zoom: urlConfig.zoom,
+              pitch: 42,
+              radiusMeters,
+              zoneCode,
+              instant: urlConfig.capture,
+              key: `${zoneCode}-${radiusMeters}-${Date.now()}`,
+            });
+          }
+        }
         const res = await evBoyApi.findHaNearbySpots({
           radiusMeters,
           zoneCode,
@@ -149,8 +209,16 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
         setLoading(false);
       }
     },
-    [startTime, endTime]
+    [startTime, endTime, haZones, urlConfig.zoom, urlConfig.capture]
   );
+
+  useEffect(() => {
+    if (!urlConfig.zone || haZones.length === 0 || autoTriggeredZoneRef.current) {
+      return;
+    }
+    autoTriggeredZoneRef.current = true;
+    void executeHaFetch(urlConfig.radius, urlConfig.zone, urlConfig.granularity, haZones);
+  }, [urlConfig.zone, urlConfig.radius, urlConfig.granularity, haZones, executeHaFetch]);
 
   const handleGeoFetch = (radiusMeters: number) => {
     if (!pickedCoords) {
@@ -224,29 +292,50 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
 
   const currentTimeIndex = Math.min(timeIndex, availablePeriods.length - 1);
   const selectedPeriodKey = availablePeriods[currentTimeIndex];
+  const activeZone = useMemo(
+    () =>
+      lastQuery?.kind === 'ha' && lastQuery.zoneCode
+        ? haZones.find((z) => z.zoneCode === lastQuery.zoneCode) ?? null
+        : null,
+    [lastQuery, haZones]
+  );
+  const captureReady = Boolean(
+    urlConfig.capture &&
+      !loading &&
+      haZones.length > 0 &&
+      lastQuery?.kind === 'ha' &&
+      (!urlConfig.zone || lastQuery.zoneCode === urlConfig.zone)
+  );
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-slate-950 flex flex-col font-sans">
+    <div
+      data-capture-ready={captureReady ? 'true' : 'false'}
+      className="h-screen w-screen overflow-hidden bg-slate-950 flex flex-col font-sans"
+    >
       {/* Top Bar */}
       <header className="absolute top-0 z-10 w-full p-4 flex justify-between items-center pointer-events-none">
         <div className="flex items-center gap-3 pointer-events-auto">
-          <button
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="p-3 bg-slate-900/70 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition"
-          >
-            <Menu size={22} />
-          </button>
-          <button
-            onClick={() => setIsMapPicking(!isMapPicking)}
-            className={`p-3 backdrop-blur-xl rounded-xl shadow-lg transition border ${
-              isMapPicking
-                ? 'bg-emerald-400 text-slate-950 border-emerald-400'
-                : 'bg-slate-900/70 hover:bg-white/10 text-white border-white/10'
-            }`}
-            title="Drop Pin"
-          >
-            <MapPin size={22} />
-          </button>
+          {!urlConfig.capture && (
+            <>
+              <button
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className="p-3 bg-slate-900/70 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-xl text-white shadow-lg transition"
+              >
+                <Menu size={22} />
+              </button>
+              <button
+                onClick={() => setIsMapPicking(!isMapPicking)}
+                className={`p-3 backdrop-blur-xl rounded-xl shadow-lg transition border ${
+                  isMapPicking
+                    ? 'bg-emerald-400 text-slate-950 border-emerald-400'
+                    : 'bg-slate-900/70 hover:bg-white/10 text-white border-white/10'
+                }`}
+                title="Drop Pin"
+              >
+                <MapPin size={22} />
+              </button>
+            </>
+          )}
           <h1 className="text-xl font-bold text-white drop-shadow-md hidden sm:block">
             EV-Boy Heatmap
           </h1>
@@ -263,24 +352,32 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
               <Activity size={14} /> Querying PostGIS...
             </span>
           )}
-          <div className="flex items-center gap-2 bg-slate-900/75 px-3 py-1.5 rounded-xl border border-white/10 backdrop-blur text-xs text-white">
-            <span className="text-neutral-300 font-medium">{principal.user.name}</span>
-            <button
-              onClick={onLogout}
-              title="Sign Out"
-              className="p-1 hover:bg-white/10 rounded text-neutral-400 hover:text-red-400 transition"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
+          {!urlConfig.capture && (
+            <div className="flex items-center gap-2 bg-slate-900/75 px-3 py-1.5 rounded-xl border border-white/10 backdrop-blur text-xs text-white">
+              <span className="text-neutral-300 font-medium">{principal.user.name}</span>
+              <button
+                onClick={onLogout}
+                title="Sign Out"
+                className="p-1 hover:bg-white/10 rounded text-neutral-400 hover:text-red-400 transition"
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
       {/* HA Banner */}
       {showHA && !loading && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-blue-950/90 backdrop-blur border border-blue-400 text-white px-5 py-2.5 rounded-xl shadow-lg pointer-events-none text-center">
+        <div
+          className={`absolute ${
+            urlConfig.capture ? 'top-4' : 'top-20'
+          } left-1/2 -translate-x-1/2 z-20 bg-blue-950/90 backdrop-blur border border-blue-400 text-white px-5 py-2.5 rounded-xl shadow-lg pointer-events-none text-center`}
+        >
           <p className="font-bold text-xs">
-            HA Zones active: {spots.length} linked EV-Boy spots found
+            {activeZone
+              ? `[${activeZone.zoneCode}] ${activeZone.name} • ${spots.length} nearby spots (${lastQuery?.kind === 'ha' ? lastQuery.radiusMeters : urlConfig.radius}m • Hours/Day)`
+              : `HA Zones active: ${spots.length} linked EV-Boy spots found`}
           </p>
         </div>
       )}
@@ -314,6 +411,8 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
           showHA={showHA}
           pickedCoords={pickedCoords}
           hideLegend={Boolean(selectedSpot || isScrapeModalOpen || isSidebarOpen)}
+          focusTarget={focusTarget}
+          captureMode={urlConfig.capture}
         />
       </div>
 
@@ -346,6 +445,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
       />
 
       {/* Timeline Scrubber */}
+      {!urlConfig.capture && (
       <div
         className={`absolute bottom-5 left-1/2 -translate-x-1/2 md:left-[calc(50%+8.5rem)] w-[calc(100%-2rem)] md:w-[calc(100%-20rem)] max-w-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 p-4 rounded-2xl z-30 shadow-2xl text-white transition-opacity ${
           selectedSpot || isScrapeModalOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
@@ -447,6 +547,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
           </>
         )}
       </div>
+      )}
     </div>
   );
 }

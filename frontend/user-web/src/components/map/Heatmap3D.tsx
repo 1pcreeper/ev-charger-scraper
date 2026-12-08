@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import DeckGL from '@deck.gl/react';
 import { ColumnLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { HexagonLayer } from '@deck.gl/aggregation-layers';
@@ -25,6 +25,17 @@ const INITIAL_VIEW_STATE: MapViewState = {
   bearing: 0,
 };
 
+export interface MapFocusTarget {
+  latitude: number;
+  longitude: number;
+  zoom?: number;
+  pitch?: number;
+  radiusMeters?: number;
+  zoneCode?: string;
+  instant?: boolean;
+  key: string | number;
+}
+
 interface Heatmap3DProps {
   data: SpotUsageSummaryDTO[];
   haZones: HaZoneDTO[];
@@ -36,6 +47,8 @@ interface Heatmap3DProps {
   showHA: boolean;
   pickedCoords: { lat: number; lng: number } | null;
   hideLegend?: boolean;
+  focusTarget?: MapFocusTarget | null;
+  captureMode?: boolean;
 }
 
 export default function Heatmap3D({
@@ -49,9 +62,25 @@ export default function Heatmap3D({
   showHA,
   pickedCoords,
   hideLegend = false,
+  focusTarget = null,
+  captureMode = false,
 }: Heatmap3DProps) {
   const [hoveredSpot, setHoveredSpot] = useState<SpotUsageSummaryDTO | null>(null);
   const [showSpotPins, setShowSpotPins] = useState(true);
+  const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    setViewState((prev) => ({
+      ...prev,
+      longitude: focusTarget.longitude,
+      latitude: focusTarget.latitude,
+      zoom: focusTarget.zoom ?? 14.9,
+      pitch: focusTarget.pitch ?? 50,
+      bearing: 0,
+      transitionDuration: focusTarget.instant ? 0 : 800,
+    }));
+  }, [focusTarget]);
 
   const rankedSpots = useMemo<RankedSpotItem[]>(() => {
     return data
@@ -85,8 +114,9 @@ export default function Heatmap3D({
         data,
         pickable: true,
         extruded: true,
-        radius: 90,
-        elevationScale: 2,
+        radius: captureMode ? 45 : 90,
+        elevationRange: captureMode ? [0, 220] : [0, 1000],
+        elevationScale: captureMode ? 1 : 2,
         getPosition: (d: SpotUsageSummaryDTO) => [d.longitude, d.latitude],
         getElevationWeight: getUsageMetric,
         elevationAggregation: 'SUM',
@@ -119,27 +149,51 @@ export default function Heatmap3D({
     ];
 
     if (showHA && haZones.length > 0) {
+      const visibleZones = focusTarget?.zoneCode
+        ? haZones.filter((z) => z.zoneCode === focusTarget.zoneCode)
+        : haZones;
+
+      if (focusTarget?.radiusMeters && visibleZones.length > 0) {
+        layerList.push(
+          new ScatterplotLayer<HaZoneDTO>({
+            id: 'ha-zone-radius-ring',
+            data: visibleZones,
+            pickable: false,
+            filled: true,
+            stroked: true,
+            radiusUnits: 'meters',
+            getPosition: (zone) => [zone.longitude, zone.latitude],
+            getRadius: focusTarget.radiusMeters,
+            getFillColor: [59, 130, 246, 22],
+            getLineColor: [96, 165, 250, 180],
+            lineWidthMinPixels: 2,
+          })
+        );
+      }
+
       layerList.push(
         new ScatterplotLayer<HaZoneDTO>({
           id: 'ha-zone-markers',
-          data: haZones,
+          data: visibleZones,
           pickable: true,
           filled: true,
           stroked: true,
           radiusUnits: 'pixels',
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
           getPosition: (zone) => [zone.longitude, zone.latitude],
-          getRadius: 11,
-          getFillColor: [30, 64, 175, 220],
+          getRadius: 12,
+          getFillColor: [30, 64, 175, 235],
           getLineColor: [147, 197, 253],
           lineWidthMinPixels: 3,
         }),
         new TextLayer<HaZoneDTO>({
           id: 'ha-zone-labels',
-          data: haZones,
+          data: visibleZones,
           pickable: false,
           characterSet: 'auto',
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
           getPosition: (zone) => [zone.longitude, zone.latitude],
-          getText: (zone) => zone.name,
+          getText: (zone) => `[${zone.zoneCode}] ${zone.name}`,
           getSize: 13,
           sizeUnits: 'pixels',
           getColor: [219, 234, 254],
@@ -147,7 +201,7 @@ export default function Heatmap3D({
           getAlignmentBaseline: 'center',
           getPixelOffset: [17, 0],
           background: true,
-          getBackgroundColor: [15, 23, 42, 220],
+          getBackgroundColor: [15, 23, 42, 230],
           backgroundPadding: [6, 4, 6, 4],
         })
       );
@@ -272,34 +326,37 @@ export default function Heatmap3D({
     hoveredSpot,
     heatmapMetric,
     showSpotPins,
+    focusTarget,
   ]);
 
   return (
     <div className="relative w-full h-full">
-      <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-2">
-        <span className="text-[10px] font-bold text-neutral-300 tracking-widest uppercase">
-          Heatmap metric
-        </span>
-        <UsageMetricSwitch
-          value={heatmapMetric}
-          onChange={onHeatmapMetricChange}
-          includeHoursPerDay
-        />
-        <button
-          type="button"
-          aria-pressed={showSpotPins}
-          onClick={() => {
-            setShowSpotPins((current) => !current);
-          }}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
-        >
-          {showSpotPins ? <EyeOff size={15} /> : <Eye size={15} />}
-          {showSpotPins ? 'Hide Spot Pins' : 'Show Spot Pins'}
-        </button>
-      </div>
+      {!captureMode && (
+        <div className="absolute top-20 right-4 z-20 flex flex-col items-end gap-2">
+          <span className="text-[10px] font-bold text-neutral-300 tracking-widest uppercase">
+            Heatmap metric
+          </span>
+          <UsageMetricSwitch
+            value={heatmapMetric}
+            onChange={onHeatmapMetricChange}
+            includeHoursPerDay
+          />
+          <button
+            type="button"
+            aria-pressed={showSpotPins}
+            onClick={() => {
+              setShowSpotPins((current) => !current);
+            }}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+          >
+            {showSpotPins ? <EyeOff size={15} /> : <Eye size={15} />}
+            {showSpotPins ? 'Hide Spot Pins' : 'Show Spot Pins'}
+          </button>
+        </div>
+      )}
 
       {!hideLegend && (
-        <div className="absolute bottom-52 md:bottom-5 left-4 z-30">
+        <div className={`absolute ${captureMode ? 'bottom-4' : 'bottom-52 md:bottom-5'} left-4 z-30`}>
           <MapLegend
             showHA={showHA}
             heatmapMetric={heatmapMetric}
@@ -310,7 +367,8 @@ export default function Heatmap3D({
       )}
 
       <DeckGL
-        initialViewState={INITIAL_VIEW_STATE}
+        viewState={viewState}
+        onViewStateChange={({ viewState: next }) => setViewState(next as MapViewState)}
         controller={true}
         layers={layers}
         onClick={(info) => {
