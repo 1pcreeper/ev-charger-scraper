@@ -327,6 +327,7 @@ export default function Heatmap3D({
     heatmapMetric,
     showSpotPins,
     focusTarget,
+    captureMode,
   ]);
 
   return (
