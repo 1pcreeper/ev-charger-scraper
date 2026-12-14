@@ -49,6 +49,7 @@ interface Heatmap3DProps {
   hideLegend?: boolean;
   focusTarget?: MapFocusTarget | null;
   captureMode?: boolean;
+  initialShowSpotPins?: boolean;
 }
 
 export default function Heatmap3D({
@@ -64,10 +65,15 @@ export default function Heatmap3D({
   hideLegend = false,
   focusTarget = null,
   captureMode = false,
+  initialShowSpotPins = true,
 }: Heatmap3DProps) {
   const [hoveredSpot, setHoveredSpot] = useState<SpotUsageSummaryDTO | null>(null);
-  const [showSpotPins, setShowSpotPins] = useState(true);
+  const [showSpotPins, setShowSpotPins] = useState(initialShowSpotPins);
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
+
+  useEffect(() => {
+    setShowSpotPins(initialShowSpotPins);
+  }, [initialShowSpotPins]);
 
   useEffect(() => {
     if (!focusTarget) return;

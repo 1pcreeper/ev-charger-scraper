@@ -65,6 +65,9 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
         : 'chargingKw';
     const startParam = params.get('start') || undefined;
     const endParam = params.get('end') || undefined;
+    const rawPins = params.get('pins');
+    const showSpotPins =
+      rawPins !== null ? rawPins !== '0' && rawPins !== 'false' : !capture;
     return {
       zone,
       capture,
@@ -74,6 +77,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
       metric: metricParam,
       start: startParam,
       end: endParam,
+      showSpotPins,
     };
   }, []);
 
@@ -413,6 +417,7 @@ export default function MapDashboard({ principal, onLogout }: MapDashboardProps)
           hideLegend={Boolean(selectedSpot || isScrapeModalOpen || isSidebarOpen)}
           focusTarget={focusTarget}
           captureMode={urlConfig.capture}
+          initialShowSpotPins={urlConfig.showSpotPins}
         />
       </div>
 
